@@ -1269,6 +1269,7 @@
             gmOffice: 1,
             obHall: 1
           },
+          lineup: null,
           inSeasonTraining: [],
           pendingTrades: [],
           playoffs: null,
@@ -1329,6 +1330,7 @@
         [merged.foreignPool100, merged.u18Pool, merged.draftPool, merged.releasedFA, merged.obLegends].forEach(arr => {
           if (Array.isArray(arr)) arr.forEach(ensurePlayerStats);
         });
+        repairLineup(merged);
 
         return merged;
       }
@@ -1397,6 +1399,267 @@
         });
       }
 
+      // ==================== 先發打序／守備編排 ====================
+      const LINEUP_POSITIONS = ["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH"];
+      const LINEUP_POS_LABELS = { C: "捕手", "1B": "一壘", "2B": "二壘", "3B": "三壘", SS: "游擊", LF: "左外野", CF: "中外野", RF: "右外野", DH: "指定打擊" };
+
+      function lineupBattingScore(p) {
+        return (Number(p.contact) || 50) * 0.55 + (Number(p.power) || 50) * 0.45;
+      }
+      function lineupDefenseScore(p, pos) {
+        if (pos === "DH") return 0;
+        const f = Number(p.fielding) || 50, c = Number(p.catching) || 50, a = Number(p.arm) || 50;
+        let score;
+        if (pos === "C") score = c * 0.45 + f * 0.35 + a * 0.2;
+        else if (pos === "SS" || pos === "2B" || pos === "CF") score = f * 0.6 + c * 0.2 + a * 0.2;
+        else if (pos === "RF") score = f * 0.45 + c * 0.2 + a * 0.35;
+        else if (pos === "1B") score = f * 0.4 + c * 0.45 + a * 0.15;
+        else score = f * 0.5 + c * 0.25 + a * 0.25;
+        if (p.pos === pos) score += 12;
+        else if (p.subPos && Number(p.subPos[pos]) > 0) score += Math.min(6, (Number(p.subPos[pos]) - 45) * 0.15);
+        else score -= 8;
+        return score;
+      }
+      function lineupAvailabilityPenalty(p) {
+        let pen = 0;
+        const fatigue = Number(p.fatigue);
+        if (Number.isFinite(fatigue) && fatigue > 70) pen += (fatigue - 70) * 0.6;
+        if (p.injured || p.isInjured || (Number(p.injuryWeeks) || 0) > 0) pen += 1000;
+        return pen;
+      }
+      function lineupPitcherScore(p) {
+        return (Number(p.control) || 55) * 0.45 + (Number(p.stamina) || 55) * 0.3
+          + ((Number(p.maxSpeed) || 145) - 120) * 1.4 - lineupAvailabilityPenalty(p);
+      }
+      function orderBattingEntries(entries, byId) {
+        // 依棒次特性貪婪排序：1 速度+巧打、2 巧打、3-5 打擊/力量、6-9 打擊
+        const slotScore = (p, slot) => {
+          const bat = lineupBattingScore(p), spd = Number(p.speed) || 50, con = Number(p.contact) || 50, pow = Number(p.power) || 50;
+          if (slot === 0) return con * 0.5 + spd * 0.5;
+          if (slot === 1) return con * 0.65 + spd * 0.2 + bat * 0.15;
+          if (slot === 2) return bat * 0.7 + con * 0.3;
+          if (slot === 3) return pow * 0.55 + bat * 0.45;
+          if (slot === 4) return bat * 0.6 + pow * 0.4;
+          return bat;
+        };
+        const remaining = [...entries];
+        const ordered = [];
+        for (let slot = 0; slot < entries.length; slot++) {
+          let bestIdx = 0, bestScore = -Infinity;
+          remaining.forEach((e, i) => {
+            const sc = slotScore(byId[e.playerId], slot);
+            if (sc > bestScore) { bestScore = sc; bestIdx = i; }
+          });
+          ordered.push(remaining.splice(bestIdx, 1)[0]);
+        }
+        return ordered;
+      }
+      function buildAutoLineup(roster, mode) {
+        const fielders = (roster || []).filter(p => p.squad === "FIRST" && !p.isPitcher && !p.isOB);
+        const pitchers = (roster || []).filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB);
+        const byId = {};
+        fielders.forEach(p => { byId[p.id] = p; });
+        const healthy = fielders.filter(p => lineupAvailabilityPenalty(p) < 1000);
+        const pool = healthy.length >= Math.min(9, fielders.length) ? healthy : fielders;
+        const entries = [];
+        const used = new Set();
+        const keyPosOrder = ["SS", "C", "CF", "2B", "3B", "RF", "LF", "1B"];
+
+        if (mode === "defense") {
+          keyPosOrder.forEach(pos => {
+            const cand = pool.filter(p => !used.has(p.id));
+            if (!cand.length) return;
+            cand.sort((a, b) =>
+              (lineupDefenseScore(b, pos) + lineupBattingScore(b) * 0.15 - lineupAvailabilityPenalty(b))
+              - (lineupDefenseScore(a, pos) + lineupBattingScore(a) * 0.15 - lineupAvailabilityPenalty(a)));
+            entries.push({ playerId: cand[0].id, position: pos });
+            used.add(cand[0].id);
+          });
+          const rest = pool.filter(p => !used.has(p.id))
+            .sort((a, b) => (lineupBattingScore(b) - lineupAvailabilityPenalty(b)) - (lineupBattingScore(a) - lineupAvailabilityPenalty(a)));
+          if (rest.length && entries.length < 9) entries.push({ playerId: rest[0].id, position: "DH" });
+        } else {
+          const top = [...pool]
+            .sort((a, b) => (lineupBattingScore(b) - lineupAvailabilityPenalty(b)) - (lineupBattingScore(a) - lineupAvailabilityPenalty(a)))
+            .slice(0, 9);
+          const remaining = [...top];
+          if (remaining.length === 9) {
+            // DH：打擊強但守備相對弱者
+            const dhCand = [...remaining].sort((a, b) => {
+              const defAvg = (p) => keyPosOrder.reduce((s, pos) => s + lineupDefenseScore(p, pos), 0) / keyPosOrder.length;
+              return (lineupBattingScore(b) - defAvg(b)) - (lineupBattingScore(a) - defAvg(a));
+            })[0];
+            entries.push({ playerId: dhCand.id, position: "DH" });
+            remaining.splice(remaining.indexOf(dhCand), 1);
+          }
+          keyPosOrder.forEach(pos => {
+            if (!remaining.length) return;
+            remaining.sort((a, b) => lineupDefenseScore(b, pos) - lineupDefenseScore(a, pos));
+            const pickP = remaining.shift();
+            entries.push({ playerId: pickP.id, position: pos });
+          });
+          // 人數不足 9 時，剩餘者（若有）補 DH
+          remaining.forEach(p => { if (entries.length < 9) entries.push({ playerId: p.id, position: "DH" }); });
+        }
+
+        const ordered = orderBattingEntries(entries, byId);
+        const healthyP = pitchers.filter(p => lineupAvailabilityPenalty(p) < 1000);
+        const spPool = healthyP.length ? healthyP : pitchers;
+        const sp = spPool.length ? [...spPool].sort((a, b) => lineupPitcherScore(b) - lineupPitcherScore(a))[0] : null;
+        return {
+          battingOrder: ordered,
+          startingPitcherId: sp ? sp.id : null,
+          mode: mode === "defense" ? "defense" : "batting",
+          note: fielders.length < 9 ? `一軍野手僅 ${fielders.length} 人，打序以現有人數填滿` : ""
+        };
+      }
+      function repairLineup(targetState) {
+        const st = targetState || state;
+        if (!st || !st.teams || !st.teams.SEAGULLS) return null;
+        const roster = st.teams.SEAGULLS.roster || [];
+        const firstFielders = roster.filter(p => p.squad === "FIRST" && !p.isPitcher && !p.isOB);
+        const firstPitchers = roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB);
+        const fielderIds = new Set(firstFielders.map(p => p.id));
+        const cur = (st.lineup && Array.isArray(st.lineup.battingOrder)) ? st.lineup : null;
+        if (!cur || cur.battingOrder.length === 0) {
+          st.lineup = buildAutoLineup(roster, "batting");
+          return st.lineup;
+        }
+        const seenPlayers = new Set(), seenPos = new Set();
+        const kept = [];
+        cur.battingOrder.forEach(e => {
+          if (!e || !fielderIds.has(e.playerId) || seenPlayers.has(e.playerId)) return;
+          let pos = LINEUP_POSITIONS.includes(e.position) ? e.position : null;
+          if (!pos || seenPos.has(pos)) {
+            pos = LINEUP_POSITIONS.find(x => !seenPos.has(x)) || null;
+            if (!pos) return;
+          }
+          seenPlayers.add(e.playerId); seenPos.add(pos);
+          kept.push({ playerId: e.playerId, position: pos });
+        });
+        // 補齊空缺：缺的守位用未入選一軍野手中該守位最佳者（DH 用打擊最佳）
+        LINEUP_POSITIONS.forEach(pos => {
+          if (kept.length >= 9 || seenPos.has(pos)) return;
+          const cand = firstFielders.filter(p => !seenPlayers.has(p.id) && lineupAvailabilityPenalty(p) < 1000);
+          const fallback = firstFielders.filter(p => !seenPlayers.has(p.id));
+          const usePool = cand.length ? cand : fallback;
+          if (!usePool.length) return;
+          usePool.sort((a, b) => pos === "DH"
+            ? lineupBattingScore(b) - lineupBattingScore(a)
+            : lineupDefenseScore(b, pos) - lineupDefenseScore(a, pos));
+          kept.push({ playerId: usePool[0].id, position: pos });
+          seenPlayers.add(usePool[0].id); seenPos.add(pos);
+        });
+        let spId = cur.startingPitcherId;
+        if (!firstPitchers.some(p => p.id === spId)) {
+          spId = buildAutoLineup(roster, "batting").startingPitcherId;
+        }
+        st.lineup = { battingOrder: kept.slice(0, 9), startingPitcherId: spId, mode: cur.mode || "manual", note: "" };
+        return st.lineup;
+      }
+      function ensureLineup() { return repairLineup(state); }
+      function getLineupRatings() {
+        const lu = ensureLineup();
+        if (!lu || !lu.battingOrder.length) return { batting: 0, defense: 0, overall: 0 };
+        const roster = state.teams.SEAGULLS.roster;
+        const byId = {}; roster.forEach(p => { byId[p.id] = p; });
+        const entries = lu.battingOrder.filter(e => byId[e.playerId]);
+        const batting = entries.reduce((s, e) => s + lineupBattingScore(byId[e.playerId]), 0) / Math.max(1, entries.length);
+        const defEntries = entries.filter(e => e.position !== "DH");
+        const defense = defEntries.length
+          ? defEntries.reduce((s, e) => s + lineupDefenseScore(byId[e.playerId], e.position), 0) / defEntries.length : 0;
+        const sp = byId[lu.startingPitcherId];
+        const spScore = sp ? lineupPitcherScore(sp) : 60;
+        return {
+          batting: Math.round(batting * 10) / 10,
+          defense: Math.round(defense * 10) / 10,
+          overall: Math.round((batting * 0.5 + defense * 0.25 + spScore * 0.25) * 10) / 10
+        };
+      }
+      function renderLineupCard() {
+        const lu = ensureLineup();
+        const me = state.teams.SEAGULLS;
+        const byId = {}; me.roster.forEach(p => { byId[p.id] = p; });
+        const firstFielders = me.roster.filter(p => p.squad === "FIRST" && !p.isPitcher && !p.isOB)
+          .sort((a, b) => lineupBattingScore(b) - lineupBattingScore(a));
+        const firstPitchers = me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB)
+          .sort((a, b) => lineupPitcherScore(b) - lineupPitcherScore(a));
+        const ratings = getLineupRatings();
+        const selStyle = "background:#0b1524;color:#e2e8f0;border:1px solid #334155;border-radius:7px;padding:5px 4px;font-size:11.5px;max-width:100%;";
+        const rows = lu.battingOrder.map((e, idx) => {
+          const p = byId[e.playerId];
+          if (!p) return "";
+          const nonNative = e.position !== "DH" && p.pos !== e.position;
+          const subFit = nonNative && p.subPos && Number(p.subPos[e.position]) > 0;
+          const fatigue = Number(p.fatigue);
+          const statusTxt = (p.injured || p.isInjured) ? "🩹 傷兵"
+            : (Number.isFinite(fatigue) ? `疲勞 ${Math.round(fatigue)}` : "狀態正常");
+          return `
+            <div style="display:flex;align-items:center;gap:5px;background:#081220;border:1px solid #1e293b;border-radius:9px;padding:6px 7px;flex-wrap:wrap;">
+              <span style="font-weight:900;color:#fbbf24;min-width:34px;">${idx + 1} 棒</span>
+              <select data-lineup-pos="${idx}" style="${selStyle}" title="守備位置">
+                ${LINEUP_POSITIONS.map(pos => `<option value="${pos}" ${pos === e.position ? "selected" : ""}>${pos} ${LINEUP_POS_LABELS[pos]}</option>`).join("")}
+              </select>
+              <select data-lineup-player="${idx}" style="${selStyle}flex:1;min-width:120px;" title="換人（選到打序中球員會交換棒次）">
+                ${firstFielders.map(x => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>[${x.pos}] ${esc(x.name)}（打${x.contact}/力${x.power}/守${x.fielding}）</option>`).join("")}
+              </select>
+              <span style="font-size:10.5px;color:#94a3b8;">巧打${p.contact} 力量${p.power} 守備${p.fielding} · ${statusTxt}${nonNative ? ` · <span style="color:#fda4af;font-weight:800;">⚠️ 非本職${subFit ? "（有副守位適性）" : ""}</span>` : ""}</span>
+              <span style="display:flex;gap:3px;margin-left:auto;">
+                <button type="button" class="btn-action btn-sm" data-lineup-move="${idx}:-1" ${idx === 0 ? "disabled style=\"opacity:.4;\"" : ""} title="上移一棒">▲</button>
+                <button type="button" class="btn-action btn-sm" data-lineup-move="${idx}:1" ${idx === lu.battingOrder.length - 1 ? "disabled style=\"opacity:.4;\"" : ""} title="下移一棒">▼</button>
+              </span>
+            </div>`;
+        }).join("");
+        const sp = byId[lu.startingPitcherId];
+        return `
+          <div class="card-box" style="border-color:#0284c7;">
+            <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+              <span style="font-weight:900;color:#7dd3fc;">⚾ 先發打序／守備編排</span>
+              <span style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="btn-action btn-sm" id="btn-lineup-auto-defense" style="background:#065f46;">🛡️ 守備優先自動編排</button>
+                <button type="button" class="btn-action btn-sm btn-gold" id="btn-lineup-auto-batting">🔥 打擊優先自動編排</button>
+              </span>
+            </div>
+            <div style="font-size:10.5px;color:#cbd5e1;">
+              先發打擊評分 <b style="color:#fbbf24;">${ratings.batting}</b> ・ 守備評分 <b style="color:#34d399;">${ratings.defense}</b> ・ 綜合 <b style="color:#7dd3fc;">${ratings.overall}</b>（納入比賽戰力）<br>
+              換人選到已在打序中的球員會交換棒次；改守位會與原守該位置者交換守位。
+              ${lu.battingOrder.length < 9 ? `<br><span style="color:#fda4af;font-weight:800;">⚠️ 一軍野手不足 9 人，目前打序 ${lu.battingOrder.length} 人，請升上一軍野手補齊。</span>` : ""}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;">${rows}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#081220;border:1px solid #1e293b;border-radius:9px;padding:6px 7px;">
+              <span style="font-weight:900;color:#7dd3fc;">🎯 先發投手</span>
+              <select data-lineup-sp="1" style="${selStyle}flex:1;min-width:140px;">
+                ${firstPitchers.map(x => `<option value="${x.id}" ${sp && x.id === sp.id ? "selected" : ""}>${esc(x.name)}（速${x.maxSpeed}/控${x.control}/體${x.stamina}）</option>`).join("")}
+              </select>
+              ${sp ? `<span style="font-size:10.5px;color:#94a3b8;">最速 ${sp.maxSpeed} · 控球 ${sp.control} · 體力 ${sp.stamina}</span>` : `<span style="color:#fda4af;font-size:11px;">⚠️ 一軍無投手</span>`}
+            </div>
+          </div>`;
+      }
+      function applyAutoLineup(mode) {
+        const me = state.teams.SEAGULLS;
+        state.lineup = buildAutoLineup(me.roster, mode);
+        const lu = state.lineup;
+        const byId = {}; me.roster.forEach(p => { byId[p.id] = p; });
+        const ratings = getLineupRatings();
+        renderAll();
+        const details = lu.battingOrder.map((e, i) => {
+          const p = byId[e.playerId];
+          return [`${i + 1} 棒`, p ? `${e.position} ${p.name}（打${p.contact}/力${p.power}/守${p.fielding}）` : e.position];
+        });
+        const sp = byId[lu.startingPitcherId];
+        details.push(["先發投手", sp ? `${sp.name}（速${sp.maxSpeed}/控${sp.control}）` : "無"]);
+        details.push(["打擊評分", String(ratings.batting)]);
+        details.push(["守備評分", String(ratings.defense)]);
+        showActionResult({
+          icon: mode === "defense" ? "🛡️" : "🔥",
+          title: mode === "defense" ? "守備優先自動編排完成" : "打擊優先自動編排完成",
+          body: lu.note || (mode === "defense"
+            ? "已依各守位本職與守備能力挑人，DH 由剩餘打擊最佳者擔任。"
+            : "已選打擊最強 9 人，再分配守位（守備弱的強打放 DH／輕守位）。"),
+          details
+        });
+      }
+
       function getTeamPower(team) {
         const first = team.roster.filter(p => p.squad === "FIRST");
         const pool = first.length >= 10 ? first : team.roster;
@@ -1408,7 +1671,16 @@
           const abBonus = (p.abilities || []).reduce((s, a) => s + (a.type === "gold" ? 7 : a.type === "blue" ? 3 : a.type === "red" ? -4 : 1), 0);
           return acc + base + abBonus;
         }, 0);
-        return sum / pool.length;
+        const basePower = sum / pool.length;
+        if (team.id === "SEAGULLS" && state && state.teams && state.teams.SEAGULLS === team) {
+          const lu = ensureLineup();
+          if (lu && lu.battingOrder.length >= 5) {
+            const ratings = getLineupRatings();
+            // 先發陣容評分佔 45%：編排好壞會影響戰力，但不至於壓過整體陣容深度
+            return basePower * 0.55 + ratings.overall * 0.45;
+          }
+        }
+        return basePower;
       }
 
       function recordRegularSeasonPlayerStats(team, teamRuns, oppRuns, won) {
@@ -1417,7 +1689,12 @@
         const batters = activePool.filter(p => !p.isPitcher);
         const pitchers = activePool.filter(p => p.isPitcher);
 
-        const lineup = batters.slice(0, 9);
+        let lineup = batters.slice(0, 9);
+        if (team.id === "SEAGULLS" && state && state.lineup && Array.isArray(state.lineup.battingOrder)) {
+          const byId = {}; team.roster.forEach(x => { byId[x.id] = x; });
+          const fromLineup = state.lineup.battingOrder.map(e => byId[e.playerId]).filter(x => x && !x.isPitcher && x.squad === "FIRST");
+          if (fromLineup.length >= 5) lineup = fromLineup.slice(0, 9);
+        }
         let remRuns = Math.max(0, Number(teamRuns) || 0);
         lineup.forEach((p, idx) => {
           const ab = idx < 5 ? randInt(3, 5) : randInt(3, 4);
@@ -1444,7 +1721,11 @@
         });
 
         if (pitchers.length > 0) {
-          const sp = pitchers[state.regularGames % pitchers.length];
+          let sp = pitchers[state.regularGames % pitchers.length];
+          if (team.id === "SEAGULLS" && state && state.lineup && state.lineup.startingPitcherId) {
+            const chosen = pitchers.find(x => x.id === state.lineup.startingPitcherId);
+            if (chosen) sp = chosen;
+          }
           const rp1 = pitchers.length > 1 ? pitchers[(state.regularGames + 1) % pitchers.length] : null;
           const rp2 = pitchers.length > 2 ? pitchers[(state.regularGames + 2) % pitchers.length] : null;
 
@@ -2561,6 +2842,7 @@
       }
 
       function renderAll() {
+        if (state) ensureLineup();
         updateSimButtons();
         scheduleAutoSave();
         renderTopBar();
@@ -3010,6 +3292,7 @@
           ` : "";
 
           return `
+            ${renderLineupCard()}
             ${renderFacilityUpgradeCard("medical", true)}
             ${offseasonPanelHtml}
             <div class="card-box">
@@ -3454,6 +3737,22 @@
           const pEl = e.target.closest("[data-pcard]");
           if (pEl) { openPlayerCard(pEl.getAttribute("data-pcard")); return; }
 
+          if (e.target.closest("#btn-lineup-auto-defense")) { applyAutoLineup("defense"); return; }
+          if (e.target.closest("#btn-lineup-auto-batting")) { applyAutoLineup("batting"); return; }
+          const luMove = e.target.closest("[data-lineup-move]");
+          if (luMove) {
+            const [idxStr, dirStr] = luMove.getAttribute("data-lineup-move").split(":");
+            const idx = Number(idxStr), dir = Number(dirStr);
+            const lu = ensureLineup();
+            const j = idx + dir;
+            if (lu && lu.battingOrder[idx] && lu.battingOrder[j]) {
+              [lu.battingOrder[idx], lu.battingOrder[j]] = [lu.battingOrder[j], lu.battingOrder[idx]];
+              lu.mode = "manual";
+              renderAll();
+            }
+            return;
+          }
+
           const rtab = e.target.closest("[data-rtab]");
           if (rtab) { rosterFilter = rtab.getAttribute("data-rtab"); renderAll(); return; }
 
@@ -3891,6 +4190,46 @@
       document.getElementById("btn-sfx-toggle").addEventListener("click", (e) => {
         SoundFX.muted = !SoundFX.muted;
         e.target.textContent = SoundFX.muted ? "🔇" : "🔊";
+      });
+
+      document.addEventListener("change", (e) => {
+        const playerSel = e.target.closest ? e.target.closest("[data-lineup-player]") : null;
+        const posSel = e.target.closest ? e.target.closest("[data-lineup-pos]") : null;
+        const spSel = e.target.closest ? e.target.closest("[data-lineup-sp]") : null;
+        if (!playerSel && !posSel && !spSel) return;
+        const lu = ensureLineup();
+        if (!lu) return;
+        if (spSel) {
+          lu.startingPitcherId = spSel.value;
+          lu.mode = "manual";
+          renderAll();
+          return;
+        }
+        if (playerSel) {
+          const idx = Number(playerSel.getAttribute("data-lineup-player"));
+          const newId = playerSel.value;
+          const otherIdx = lu.battingOrder.findIndex((x, i) => i !== idx && x.playerId === newId);
+          if (otherIdx !== -1) {
+            // 選到打序中球員：兩人交換棒次（含守位）
+            [lu.battingOrder[idx], lu.battingOrder[otherIdx]] = [lu.battingOrder[otherIdx], lu.battingOrder[idx]];
+          } else if (lu.battingOrder[idx]) {
+            lu.battingOrder[idx].playerId = newId;
+          }
+          lu.mode = "manual";
+          renderAll();
+          return;
+        }
+        if (posSel) {
+          const idx = Number(posSel.getAttribute("data-lineup-pos"));
+          const newPos = posSel.value;
+          const otherIdx = lu.battingOrder.findIndex((x, i) => i !== idx && x.position === newPos);
+          if (otherIdx !== -1 && lu.battingOrder[idx]) {
+            lu.battingOrder[otherIdx].position = lu.battingOrder[idx].position;
+          }
+          if (lu.battingOrder[idx]) lu.battingOrder[idx].position = newPos;
+          lu.mode = "manual";
+          renderAll();
+        }
       });
 
       function bootGame() {
