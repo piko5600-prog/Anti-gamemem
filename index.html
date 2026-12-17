@@ -1365,10 +1365,9 @@
           const stage = getWeekStage(state.week).code;
 
           if (stage !== "REGULAR") {
-            for (let i = 0; i < target; i++) {
-              advanceNonRegularWeek();
-              if (getWeekStage(state.week).code === "REGULAR") break;
-            }
+            // 非例行賽階段（春訓/季後賽/選秀/休賽季）每次固定推進 1 週，
+            // 避免「推進1週(5場)」在春訓一次跳過整段春訓。
+            advanceNonRegularWeek();
             return;
           }
 
@@ -1433,9 +1432,14 @@
             initPlayoffs();
             stepPlayoffs();
             processWeeklyCycle();
-          } else if (state.regularGames % 5 === 0 && state.week < 31) {
-            state.week += 1;
-            processWeeklyCycle();
+          } else if (state.week < 31) {
+            // 依場次換算應到週次（W6 開打、每 5 場進 1 週），
+            // 混按 1場+5場等情況也能逐週追上並各跑一次週結算。
+            const targetWeek = Math.min(31, 6 + Math.floor(state.regularGames / 5));
+            while (state.week < targetWeek) {
+              state.week += 1;
+              processWeeklyCycle();
+            }
           }
 
           renderAll();
@@ -2262,7 +2266,34 @@
         }
       }
 
+      const AUTOSAVE_KEY = "glory_club_v2_autosave";
+      let autoSaveTimer = null;
+      function autoSaveNow() {
+        try {
+          if (state) localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state));
+        } catch (_e) {}
+      }
+      function scheduleAutoSave() {
+        if (autoSaveTimer) clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(autoSaveNow, 800);
+      }
+      window.addEventListener("beforeunload", autoSaveNow);
+
+      function updateSimButtons() {
+        const isRegular = getWeekStage(state.week).code === "REGULAR";
+        const b1 = document.getElementById("btn-sim-1");
+        const b5 = document.getElementById("btn-sim-5");
+        if (b1) b1.textContent = isRegular ? "▶1場" : "▶1週";
+        if (b5) {
+          b5.textContent = isRegular ? "⏩1週" : "⏩—";
+          b5.disabled = !isRegular;
+          b5.style.opacity = isRegular ? "" : ".55";
+        }
+      }
+
       function renderAll() {
+        updateSimButtons();
+        scheduleAutoSave();
         renderTopBar();
         renderStadiumMap();
         renderTicker();
@@ -2612,8 +2643,11 @@
                 <div style="padding:5px 2px;border-radius:6px;background:${state.week>=37?"#be123c":"#132236"};">W37-52<br>休賽季</div>
               </div>
               <div style="display:flex;gap:8px;margin-top:4px;">
+                ${getWeekStage(state.week).code === "REGULAR" ? `
                 <button type="button" class="btn-action btn-green" style="flex:1;" id="mod-sim-1">▶ 推進 1 場</button>
-                <button type="button" class="btn-action btn-gold" style="flex:1;" id="mod-sim-5">⏩ 推進 1 週（5場）</button>
+                <button type="button" class="btn-action btn-gold" style="flex:1;" id="mod-sim-5">⏩ 推進 1 週（5場）</button>` : `
+                <button type="button" class="btn-action btn-green" style="flex:1;" id="mod-sim-1">▶ 推進 1 週</button>
+                <button type="button" class="btn-action btn-gold" style="flex:1;opacity:.55;" id="mod-sim-5" disabled>⏩ 非例行賽每次推進 1 週</button>`}
               </div>
             </div>
 
@@ -2870,7 +2904,7 @@
               </div>
               <div style="font-size:10.5px;color:#94a3b8;">U18 預備名單（15～17 歲）未滿 18 歲不可參加當年選秀，滿 18 歲畢業後自動進入此選秀池。</div>
             </div>
-            ${state.draftPool.slice(0, 18).map(p => `
+            ${state.draftPool.map(p => `
               <div class="card-box" style="padding:8px 10px;">
                 <div class="row-between">
                   <div style="cursor:pointer;" data-pcard="${p.id}">
@@ -3430,7 +3464,9 @@
             try {
               const raw = localStorage.getItem(`glory_club_v2_slot_${sl}`);
               if (!raw) { showToast("⚠️ 此存檔槽為空！"); return; }
+              if (!window.confirm(`確定要讀取存檔槽 #${sl} 嗎？目前進度將被覆蓋（自動存檔也會改為讀取後的進度）。`)) return;
               state = sanitizeState(JSON.parse(raw));
+              autoSaveNow();
               SoundFX.coin();
               showToast(`📂 已讀取存檔槽 #${sl}！`);
               renderAll();
@@ -3451,7 +3487,10 @@
             const ta = document.getElementById("txt-json-io");
             if (!ta || !ta.value.trim()) { showToast("⚠️ 請先貼上 JSON 存檔！"); return; }
             try {
-              state = sanitizeState(JSON.parse(ta.value.trim()));
+              const imported = sanitizeState(JSON.parse(ta.value.trim()));
+              if (!window.confirm("確定要匯入這份 JSON 存檔嗎？目前進度將被覆蓋。")) return;
+              state = imported;
+              autoSaveNow();
               SoundFX.coin();
               showToast("📥 已匯入 JSON 存檔！");
               renderAll();
@@ -3460,7 +3499,9 @@
           }
 
           if (e.target.closest("#btn-new-career")) {
+            if (!window.confirm("確定要開啟全新第 1 季嗎？目前進度將被重置，自動存檔也會被新局覆蓋（手動存檔槽不受影響）。")) return;
             state = initNewState();
+            autoSaveNow();
             closeModule();
             renderAll();
             showToast("🌸 已開啟全新第 1 季球團生涯！");
@@ -3493,8 +3534,17 @@
       function bootGame() {
         try {
           setupPWA();
-          state = initNewState();
+          let restored = false;
+          try {
+            const rawAuto = localStorage.getItem(AUTOSAVE_KEY);
+            if (rawAuto) {
+              state = sanitizeState(JSON.parse(rawAuto));
+              restored = true;
+            }
+          } catch (_e) {}
+          if (!restored) state = initNewState();
           renderAll();
+          if (restored) showToast(`💾 已還原自動存檔：第${state.season}季 W${state.week}，歡迎回來！`);
           CheerBGM.updateLabel();
         } catch (err) {
           console.error("Boot error:", err);
