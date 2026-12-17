@@ -541,6 +541,40 @@
     @media (prefers-reduced-motion: reduce) {
       .result-card { animation: none; }
     }
+
+    /* ==================== Start Screen (開局選擇) ==================== */
+    .start-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: radial-gradient(120% 90% at 50% 0%, #12314f 0%, #07131e 60%, #040b14 100%);
+      display: none; align-items: center; justify-content: center;
+      padding: 18px;
+    }
+    .start-backdrop.open { display: flex; }
+    .start-card { width: 100%; max-width: 420px; text-align: center; }
+    .start-ball { font-size: 58px; line-height: 1.1; }
+    .start-title {
+      font-size: 30px; font-weight: 900; color: #fde047; letter-spacing: 2px;
+      margin: 6px 0 2px; text-shadow: 0 3px 14px rgba(0,0,0,0.7);
+    }
+    .start-subtitle { font-size: 14px; font-weight: 800; color: #7dd3fc; margin-bottom: 6px; }
+    .start-desc { font-size: 12.5px; color: #cbd5e1; line-height: 1.6; margin-bottom: 18px; }
+    .start-btn {
+      display: block; width: 100%; min-height: 58px; margin: 10px 0;
+      border-radius: 14px; border: 2px solid rgba(251,191,36,0.65);
+      background: linear-gradient(180deg, #16324f, #0b1e33);
+      color: #f8fafc; font-size: 17px; font-weight: 900; cursor: pointer;
+      padding: 10px 14px;
+    }
+    .start-btn:active { transform: scale(0.98); }
+    .start-btn .start-btn-sub {
+      display: block; font-size: 12px; font-weight: 700; color: #94a3b8; margin-top: 3px;
+    }
+    .start-btn.primary {
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      color: #0f172a; border-color: #fde68a;
+    }
+    .start-btn.primary .start-btn-sub { color: #44403c; }
+    .start-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
   </style>
 </head>
 <body>
@@ -624,6 +658,25 @@
         <div class="result-body" id="result-body"></div>
         <div class="result-details" id="result-details" style="display:none;"></div>
         <button type="button" class="result-ok-btn" id="btn-result-ok">確定</button>
+      </div>
+    </div>
+
+    <!-- Start Screen (開局選擇畫面) -->
+    <div class="start-backdrop" id="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
+      <div class="start-card">
+        <div class="start-ball">⚾</div>
+        <div class="start-title" id="start-title">榮耀球團</div>
+        <div class="start-subtitle">王牌經理人 ・ Glory Club: Ace Manager</div>
+        <div class="start-desc">帶領港都海鷗衝擊總冠軍，打造 20 年王朝！<br>請選擇如何開始這次經營：</div>
+        <button type="button" class="start-btn primary" id="btn-start-new">🌸 開啟新遊戲
+          <span class="start-btn-sub">全新第 1 季，從頭開始經營</span>
+        </button>
+        <button type="button" class="start-btn" id="btn-start-continue">▶️ 繼續上次進度
+          <span class="start-btn-sub" id="start-continue-sub">讀取自動存檔接續經營</span>
+        </button>
+        <button type="button" class="start-btn" id="btn-start-load">📂 讀取存檔紀錄
+          <span class="start-btn-sub">從手動存檔槽讀取之前的進度</span>
+        </button>
       </div>
     </div>
 
@@ -1182,6 +1235,8 @@
 
       // ==================== 4. Global State & Sanitization ====================
       let state = null;
+      let gameStarted = false;      // 使用者在開局畫面做出選擇、真正進入遊戲後才為 true
+      let pendingAutoSave = null;   // 開局時偵測到的自動存檔資訊 { season, week, funds }，無則 null
       let currentModalKey = null;
       let rosterFilter = "FIRST";
       let tradePartnerId = "LIONS";
@@ -2819,6 +2874,8 @@
       const AUTOSAVE_KEY = "glory_club_v2_autosave";
       let autoSaveTimer = null;
       function autoSaveNow() {
+        // 開局選擇畫面期間禁止自動存檔，避免覆寫既有自動存檔（含 beforeunload）
+        if (!gameStarted) return;
         try {
           if (state) localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(state));
         } catch (_e) {}
@@ -3130,6 +3187,62 @@
       function closeModule() {
         currentModalKey = null;
         document.getElementById("module-modal").classList.remove("open");
+        // 尚未選擇開局方式就關閉讀檔介面 → 回到開局選擇畫面，不直接進入進度
+        if (!gameStarted) showStartScreen();
+      }
+
+      // ==================== 開局選擇畫面 ====================
+      function showStartScreen() {
+        const btnContinue = document.getElementById("btn-start-continue");
+        const sub = document.getElementById("start-continue-sub");
+        if (pendingAutoSave) {
+          btnContinue.disabled = false;
+          sub.textContent = `自動存檔：第${pendingAutoSave.season}季 W${pendingAutoSave.week}・資金 ${Number(pendingAutoSave.funds).toLocaleString()} 萬`;
+        } else {
+          btnContinue.disabled = true;
+          sub.textContent = "尚無自動存檔紀錄";
+        }
+        document.getElementById("start-screen").classList.add("open");
+      }
+
+      function hideStartScreen() {
+        document.getElementById("start-screen").classList.remove("open");
+      }
+
+      function enterGame() {
+        gameStarted = true;
+        pendingAutoSave = null;
+        hideStartScreen();
+      }
+
+      function startNewGameFromMenu() {
+        if (pendingAutoSave) {
+          const ok = window.confirm(`確定要開啟新遊戲嗎？目前自動存檔進度（第${pendingAutoSave.season}季 W${pendingAutoSave.week}）將被新局覆蓋，手動存檔槽不受影響。`);
+          if (!ok) return; // 取消 → 留在開局選擇畫面
+        }
+        state = initNewState();
+        enterGame();
+        closeModule();
+        autoSaveNow();
+        renderAll();
+        showActionResult({
+          icon: "🌸",
+          title: "全新球團生涯",
+          body: "已開啟全新第 1 季，帶領港都海鷗衝擊總冠軍吧！",
+          details: [["起始資金", `${Number(state.funds).toLocaleString()} 萬`]]
+        });
+      }
+
+      function continueAutoSave() {
+        if (!pendingAutoSave) return;
+        enterGame();
+        renderAll();
+        showToast(`💾 已接續自動存檔：第${state.season}季 W${state.week}，歡迎回來！`);
+      }
+
+      function openLoadFromMenu() {
+        hideStartScreen();
+        openModule("system");
       }
 
       function buildLeagueLeadersHtml() {
@@ -4082,6 +4195,7 @@
 
           const saveBtn = e.target.closest("[data-save]");
           if (saveBtn) {
+            if (!gameStarted) { showToast("⚠️ 請先在開局畫面選擇開始方式，讀檔後才能存檔。"); return; }
             const sl = saveBtn.getAttribute("data-save");
             try {
               localStorage.setItem(`glory_club_v2_slot_${sl}`, JSON.stringify(state));
@@ -4103,9 +4217,13 @@
             try {
               const raw = localStorage.getItem(`glory_club_v2_slot_${sl}`);
               if (!raw) { showToast("⚠️ 此存檔槽為空！"); return; }
-              if (!window.confirm(`確定要讀取存檔槽 #${sl} 嗎？目前進度將被覆蓋（自動存檔也會改為讀取後的進度）。`)) return;
-              state = sanitizeState(JSON.parse(raw));
-              autoSaveNow();
+              if (!gameStarted || window.confirm(`確定要讀取存檔槽 #${sl} 嗎？目前進度將被覆蓋（自動存檔也會改為讀取後的進度）。`)) {
+                const wasStarted = gameStarted;
+                state = sanitizeState(JSON.parse(raw));
+                enterGame();
+                if (!wasStarted) closeModule();
+                autoSaveNow();
+              } else return;
               SoundFX.coin();
               renderAll();
               showActionResult({
@@ -4119,6 +4237,7 @@
           }
 
           if (e.target.closest("#btn-export-json")) {
+            if (!gameStarted) { showToast("⚠️ 請先在開局畫面選擇開始方式。"); return; }
             const ta = document.getElementById("txt-json-io");
             if (ta) {
               ta.value = JSON.stringify(state);
@@ -4132,8 +4251,11 @@
             if (!ta || !ta.value.trim()) { showToast("⚠️ 請先貼上 JSON 存檔！"); return; }
             try {
               const imported = sanitizeState(JSON.parse(ta.value.trim()));
-              if (!window.confirm("確定要匯入這份 JSON 存檔嗎？目前進度將被覆蓋。")) return;
+              if (gameStarted && !window.confirm("確定要匯入這份 JSON 存檔嗎？目前進度將被覆蓋。")) return;
+              const wasStartedImport = gameStarted;
               state = imported;
+              enterGame();
+              if (!wasStartedImport) closeModule();
               autoSaveNow();
               SoundFX.coin();
               renderAll();
@@ -4148,6 +4270,7 @@
           }
 
           if (e.target.closest("#btn-new-career")) {
+            if (!gameStarted) { startNewGameFromMenu(); return; }
             if (!window.confirm("確定要開啟全新第 1 季嗎？目前進度將被重置，自動存檔也會被新局覆蓋（手動存檔槽不受影響）。")) return;
             state = initNewState();
             autoSaveNow();
@@ -4172,6 +4295,9 @@
         }
       });
 
+      document.getElementById("btn-start-new").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); startNewGameFromMenu(); });
+      document.getElementById("btn-start-continue").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); continueAutoSave(); });
+      document.getElementById("btn-start-load").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); openLoadFromMenu(); });
       document.getElementById("btn-sim-1").addEventListener("click", () => advanceGames(1));
       document.getElementById("btn-sim-5").addEventListener("click", () => advanceGames(5));
       document.getElementById("btn-close-modal").addEventListener("click", closeModule);
@@ -4235,17 +4361,19 @@
       function bootGame() {
         try {
           setupPWA();
-          let restored = false;
+          // 只偵測自動存檔供開局畫面顯示，不直接進入進度；
+          // gameStarted 為 false 期間自動存檔被封鎖，不會覆寫既有紀錄。
+          pendingAutoSave = null;
           try {
             const rawAuto = localStorage.getItem(AUTOSAVE_KEY);
             if (rawAuto) {
               state = sanitizeState(JSON.parse(rawAuto));
-              restored = true;
+              pendingAutoSave = { season: state.season, week: state.week, funds: state.funds };
             }
-          } catch (_e) {}
-          if (!restored) state = initNewState();
+          } catch (_e) { pendingAutoSave = null; }
+          if (!pendingAutoSave) state = initNewState();
           renderAll();
-          if (restored) showToast(`💾 已還原自動存檔：第${state.season}季 W${state.week}，歡迎回來！`);
+          showStartScreen();
           CheerBGM.updateLabel();
         } catch (err) {
           console.error("Boot error:", err);
