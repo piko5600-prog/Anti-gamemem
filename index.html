@@ -1391,14 +1391,16 @@
             const userRuns = isHome ? res.homeRuns : res.awayRuns;
             const oppRuns = isHome ? res.awayRuns : res.homeRuns;
 
-            opps.forEach((o1, idx1) => {
-              if (idx1 % 2 === 0) {
-                const o2 = opps[(idx1 + 1) % opps.length];
-                const aiRes = playMatch(state.teams[o1.id], state.teams[o2.id], true);
-                if (aiRes.homeWon) { state.teams[o1.id].wins += 1; state.teams[o2.id].losses += 1; }
-                else { state.teams[o2.id].wins += 1; state.teams[o1.id].losses += 1; }
-              }
-            });
+            if (userWon) opp.losses += 1; else opp.wins += 1;
+
+            const otherOpps = opps.filter(o => o.id !== oppCfg.id);
+            for (let k = 0; k + 1 < otherOpps.length; k += 2) {
+              const o1 = otherOpps[k];
+              const o2 = otherOpps[k + 1];
+              const aiRes = playMatch(state.teams[o1.id], state.teams[o2.id], true);
+              if (aiRes.homeWon) { state.teams[o1.id].wins += 1; state.teams[o2.id].losses += 1; }
+              else { state.teams[o2.id].wins += 1; state.teams[o1.id].losses += 1; }
+            }
 
             state.regularGames += 1;
             played += 1;
@@ -3162,6 +3164,7 @@
                 if (me.roster.filter(x => x.squad === "FIRST").length >= 28) { showToast("⚠️ 一軍已滿 28 人！"); return; }
                 p.squad = "FIRST";
               } else {
+                if (me.roster.filter(x => x.squad === "FARM").length >= 32) { showToast("⚠️ 二軍已滿 32 人！請先升上一名二軍球員或釋出球員。"); return; }
                 p.squad = "FARM";
               }
               renderAll();
@@ -3175,6 +3178,7 @@
             const me = state.teams.SEAGULLS;
             const idx = me.roster.findIndex(x => x.id === pid);
             if (idx !== -1) {
+              if (!window.confirm(`確定要釋出【${me.roster[idx].name}】嗎？釋出後將進入自由球員市場。`)) return;
               const [rel] = me.roster.splice(idx, 1);
               state.inSeasonTraining = (state.inSeasonTraining || []).filter(s => s.playerId !== rel.id);
               if (rel.isForeign) {
