@@ -451,6 +451,96 @@
       text-align: center;
     }
     .toast-banner.show { display: block; }
+
+    /* ==================== Action Result Modal ==================== */
+    .result-backdrop {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(2, 6, 14, 0.78);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .result-backdrop.open { display: flex; }
+    .result-card {
+      width: 100%; max-width: 420px; max-height: 88dvh; overflow-y: auto;
+      background: linear-gradient(165deg, #122338 0%, #0b1626 70%);
+      border: 2px solid #fbbf24; border-radius: 20px;
+      padding: 20px 18px 16px; text-align: center;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.85);
+      animation: resultPop 0.22s ease-out;
+    }
+    @keyframes resultPop {
+      from { transform: scale(0.92) translateY(10px); opacity: 0; }
+      to { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .result-icon { font-size: 52px; line-height: 1.15; }
+    .result-title { font-size: 18px; font-weight: 900; color: #fde047; margin: 6px 0 4px; }
+    .result-body { font-size: 13px; color: #e2e8f0; line-height: 1.6; }
+    .result-details {
+      margin: 12px 0 4px; text-align: left;
+      background: rgba(8, 17, 30, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px; padding: 8px 12px;
+    }
+    .result-detail-row {
+      display: flex; justify-content: space-between; gap: 12px;
+      font-size: 12.5px; padding: 4px 0;
+      border-bottom: 1px dashed rgba(100, 116, 139, 0.35);
+    }
+    .result-detail-row:last-child { border-bottom: none; }
+    .result-detail-label { color: #94a3b8; font-weight: 700; }
+    .result-detail-value { color: #f8fafc; font-weight: 900; text-align: right; }
+    .result-ok-btn {
+      margin-top: 14px; width: 100%; min-height: 46px;
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      border: none; border-radius: 12px; color: #0f172a;
+      font-size: 15px; font-weight: 900; cursor: pointer;
+    }
+    .result-ok-btn:active { transform: scale(0.97); }
+
+    /* ==================== UI Polish: touch targets & focus ==================== */
+    .btn-mini { min-height: 32px; padding: 5px 9px; }
+    .btn-action { min-height: 40px; }
+    .btn-sm { min-height: 34px; padding: 6px 10px; }
+    .btn-close-sheet { min-height: 40px; padding: 8px 14px; }
+    .grid-tile { min-height: 64px; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid #fbbf24; outline-offset: 2px;
+    }
+    .modal-body { scrollbar-width: thin; }
+
+    /* ==================== Wider screens: use the space ==================== */
+    @media (min-width: 700px) {
+      .app-frame { max-width: 720px; }
+      .modal-sheet { max-width: 720px; height: 92dvh; }
+      .center-card { max-width: 560px; }
+      .result-card { max-width: 460px; }
+      .grid-section {
+        grid-template-columns: repeat(4, 1fr);
+        grid-template-rows: repeat(3, 1fr);
+        gap: 10px; padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+      }
+      .tile-icon { font-size: 26px; }
+      .tile-title { font-size: 14px; }
+      .tile-sub { font-size: 11px; }
+      .map-section { max-height: 420px; }
+      .modal-body { font-size: 13px; padding: 16px; }
+      .modal-title { font-size: 17px; }
+      .funds-txt { font-size: 14px; }
+      .record-txt, .bgm-status { font-size: 12px; }
+    }
+    @media (min-width: 1100px) {
+      .app-frame { max-width: 880px; }
+      .modal-sheet { max-width: 880px; }
+    }
+    @media (max-width: 380px) {
+      .btn-mini { padding: 5px 6px; font-size: 10.5px; }
+      .vol-range { width: 40px; }
+      .tile-title { font-size: 11px; }
+      .result-icon { font-size: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .result-card { animation: none; }
+    }
   </style>
 </head>
 <body>
@@ -523,6 +613,17 @@
           <button type="button" class="btn-close-sheet" id="btn-close-player">✕ 關閉</button>
         </div>
         <div class="modal-body" id="player-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Action Result Modal (執行結果畫面) -->
+    <div class="result-backdrop" id="result-modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="result-card">
+        <div class="result-icon" id="result-icon">⚾</div>
+        <div class="result-title" id="result-title">執行結果</div>
+        <div class="result-body" id="result-body"></div>
+        <div class="result-details" id="result-details" style="display:none;"></div>
+        <button type="button" class="result-ok-btn" id="btn-result-ok">確定</button>
       </div>
     </div>
 
@@ -636,6 +737,44 @@
           clearTimeout(el._tid);
           el._tid = setTimeout(() => el.classList.remove("show"), 2600);
         } catch (_e) {}
+      }
+
+      // 共用「行動結果」畫面：執行項目後跳出符合內容的結果卡
+      // details: [[標籤, 值], ...] 或字串陣列；z-index 高於一般彈窗，關閉後回到原彈窗
+      function showActionResult(opts = {}) {
+        try {
+          const backdrop = document.getElementById("result-modal");
+          if (!backdrop) { if (opts.body) showToast(opts.body); return; }
+          document.getElementById("result-icon").textContent = opts.icon || "⚾";
+          document.getElementById("result-title").textContent = opts.title || "執行結果";
+          document.getElementById("result-body").textContent = opts.body || "";
+          const detailsEl = document.getElementById("result-details");
+          const details = Array.isArray(opts.details) ? opts.details.filter(Boolean) : [];
+          if (details.length > 0) {
+            detailsEl.innerHTML = details.map(d => {
+              const label = Array.isArray(d) ? d[0] : "";
+              const value = Array.isArray(d) ? d[1] : d;
+              return `<div class="result-detail-row"><span class="result-detail-label">${esc(label)}</span><span class="result-detail-value">${esc(value)}</span></div>`;
+            }).join("");
+            detailsEl.style.display = "block";
+          } else {
+            detailsEl.innerHTML = "";
+            detailsEl.style.display = "none";
+          }
+          backdrop.classList.add("open");
+          const okBtn = document.getElementById("btn-result-ok");
+          if (okBtn) okBtn.focus({ preventScroll: true });
+        } catch (_e) {
+          if (opts.body) showToast(opts.body);
+        }
+      }
+      function closeActionResult() {
+        const backdrop = document.getElementById("result-modal");
+        if (backdrop) backdrop.classList.remove("open");
+      }
+      function isActionResultOpen() {
+        const backdrop = document.getElementById("result-modal");
+        return Boolean(backdrop && backdrop.classList.contains("open"));
       }
 
       function downloadSourceCode() {
@@ -779,27 +918,83 @@
           }
         ],
         enabled: true,
-        idx: 0,
+        idx: 1,
         step: 0,
         bars: 0,
         volume: 0.35,
         timer: null,
         unlocked: false,
+        // 「Go Stronger」優先播放同目錄音檔 Go_Stronger.mp3，失敗自動 fallback 合成版
+        audioEl: null,
+        fileState: "unknown", // unknown | ready | failed
+        usingFile: false,
+        ensureFileAudio() {
+          if (this.audioEl || this.fileState === "failed") return this.audioEl;
+          try {
+            const el = new Audio("Go_Stronger.mp3");
+            el.loop = true;
+            el.preload = "auto";
+            el.volume = this.volume;
+            el.addEventListener("canplaythrough", () => { this.fileState = "ready"; this.updateLabel(); });
+            el.addEventListener("error", () => {
+              this.fileState = "failed";
+              if (this.usingFile) { this.usingFile = false; if (this.enabled && this.unlocked) this.startSynth(); }
+              this.updateLabel();
+            });
+            this.audioEl = el;
+          } catch (_e) {
+            this.fileState = "failed";
+          }
+          return this.audioEl;
+        },
+        isFileTrack() {
+          return this.tracks[this.idx].title === "Go Stronger" && this.fileState !== "failed";
+        },
         unlock() {
           this.unlocked = true;
           SoundFX.getCtx();
-          if (this.enabled && this.volume > 0 && !this.timer) this.start();
+          if (this.enabled && this.volume > 0 && !this.timer && !this.usingFile) this.start();
           this.updateLabel();
         },
         start() {
-          this.stop();
+          this.stopSynth();
+          if (!this.enabled || this.volume <= 0 || !this.unlocked) return;
+          if (this.isFileTrack()) {
+            const el = this.ensureFileAudio();
+            if (el) {
+              el.volume = this.volume;
+              const playPromise = el.play();
+              this.usingFile = true;
+              if (playPromise && typeof playPromise.catch === "function") {
+                playPromise.catch(() => {
+                  // 音檔不存在/載入失敗：自動切回合成版，不報錯
+                  this.fileState = "failed";
+                  this.usingFile = false;
+                  if (this.enabled && this.volume > 0) this.startSynth();
+                  this.updateLabel();
+                });
+              }
+              this.updateLabel();
+              return;
+            }
+          }
+          this.usingFile = false;
+          this.startSynth();
+        },
+        startSynth() {
+          this.stopSynth();
           if (!this.enabled || this.volume <= 0) return;
           const trk = this.tracks[this.idx];
           const ms = Math.max(45, Math.round((60 / trk.bpm / 4) * 1000));
           this.timer = setInterval(() => this.tick(), ms);
         },
-        stop() {
+        stopSynth() {
           if (this.timer) { clearInterval(this.timer); this.timer = null; }
+        },
+        stop() {
+          this.stopSynth();
+          if (this.audioEl && !this.audioEl.paused) this.audioEl.pause();
+          this.usingFile = false;
         },
         toggle() {
           this.enabled = !this.enabled;
@@ -809,17 +1004,21 @@
           this.updateLabel();
         },
         nextTrack() {
+          this.stop();
           this.idx = (this.idx + 1) % this.tracks.length;
           this.step = 0;
           this.bars = 0;
+          this.unlocked = true;
           if (this.enabled) this.start();
           this.updateLabel();
-          showToast(`🎶 切換應援曲：「${this.tracks[this.idx].title}」`);
+          const src = this.usingFile ? "（音檔）" : "（合成）";
+          showToast(`🎶 切換應援曲：「${this.tracks[this.idx].title}」${src}`);
         },
         setVolume(v) {
           this.volume = clampNum(Number(v) || 0, 0, 100) / 100;
-          if (this.enabled && this.volume > 0 && this.unlocked && !this.timer) this.start();
-          if (this.volume <= 0) this.stop();
+          if (this.audioEl) this.audioEl.volume = this.volume;
+          if (this.volume <= 0) { this.stop(); return; }
+          if (this.enabled && this.unlocked && !this.timer && !this.usingFile) this.start();
         },
         tick() {
           if (!this.enabled || this.volume <= 0) return;
@@ -851,9 +1050,12 @@
             const nxt = this.tracks[(this.idx + 1) % this.tracks.length];
             if (btn) btn.textContent = this.enabled ? "🎵" : "🔇";
             if (el) {
+              const src = this.usingFile ? "音檔" : "合成";
               el.textContent = !this.enabled
                 ? "⏸️ 應援樂已暫停（炸裂 ⇄ Go Stronger）"
-                : `🎶 輪播：「${cur.title}」→ 下一首：「${nxt.title}」`;
+                : !this.unlocked
+                  ? `🎶 應援曲：「${cur.title}」（點任意處開始播放）`
+                  : `🎶 播放：「${cur.title}」（${src}）→ 下一首：「${nxt.title}」`;
             }
           } catch (_e) {}
         }
@@ -1367,10 +1569,25 @@
           if (stage !== "REGULAR") {
             // 非例行賽階段（春訓/季後賽/選秀/休賽季）每次固定推進 1 週，
             // 避免「推進1週(5場)」在春訓一次跳過整段春訓。
+            const fundsBeforeWeek = Number(state.funds) || 0;
             advanceNonRegularWeek();
+            const stNow = getWeekStage(state.week);
+            showActionResult({
+              icon: "📅",
+              title: `推進至第 ${state.week}/52 週`,
+              body: `目前階段：${stNow.name}。本週結算完成。`,
+              details: [
+                ["賽季", `第 ${state.season} 季`],
+                ["資金變化", `${(Number(state.funds) - fundsBeforeWeek) >= 0 ? "+" : ""}${(Number(state.funds) - fundsBeforeWeek).toLocaleString()} 萬`],
+                ["目前資金", `${Number(state.funds).toLocaleString()} 萬`]
+              ]
+            });
             return;
           }
 
+          const fundsBeforeGames = Number(state.funds) || 0;
+          const winsBeforeGames = state.teams.SEAGULLS.wins;
+          const lossesBeforeGames = state.teams.SEAGULLS.losses;
           const opps = TEAMS_CONFIG.filter(t => !t.isUser);
           let played = 0;
           let lastOpp = "";
@@ -1443,6 +1660,22 @@
           }
 
           renderAll();
+          if (played > 0) {
+            const meNow = state.teams.SEAGULLS;
+            const rankNow = getStandings().findIndex(t => t.id === "SEAGULLS") + 1;
+            showActionResult({
+              icon: "⚾",
+              title: lastWon ? "勝利！推進完成" : "推進完成",
+              body: `最近一場對${lastOpp}，比數 ${lastUserRuns} : ${lastOppRuns}（${lastWon ? "勝" : "負"}）。`,
+              details: [
+                ["本次推進", `${played} 場（例行賽 ${state.regularGames}/130）`],
+                ["本次戰績", `${meNow.wins - winsBeforeGames} 勝 ${meNow.losses - lossesBeforeGames} 敗`],
+                ["目前戰績", `${meNow.wins} 勝 ${meNow.losses} 敗・第 ${rankNow} 名`],
+                ["資金變化", `${(Number(state.funds) - fundsBeforeGames) >= 0 ? "+" : ""}${(Number(state.funds) - fundsBeforeGames).toLocaleString()} 萬`],
+                ["目前資金", `${Number(state.funds).toLocaleString()} 萬`]
+              ]
+            });
+          }
         } catch (err) {
           console.error("advanceGames error:", err);
           showToast("⚠️ 賽程推進時發生異常，已維持安全狀態。");
@@ -1833,8 +2066,17 @@
           pushLedger("facility", cost, `升級${meta.name}至 Lv.${nextLv}`);
           logNews(`🏗️ 【設施升級】「${meta.name}」提升至 Lv.${nextLv}（支出 ${cost.toLocaleString()} 萬，已列入設施支出）。`);
           SoundFX.coin();
-          showToast(`🏗️ 【${meta.name}】升級至 Lv.${nextLv}（-${cost.toLocaleString()}萬）！`);
           renderAll();
+          showActionResult({
+            icon: meta.icon || "🏟️",
+            title: "設施升級完成",
+            body: `【${meta.name}】已升級至 Lv.${nextLv}。${meta.desc}。`,
+            details: [
+              ["等級", `Lv.${curLv} → Lv.${nextLv}`],
+              ["升級費用", `-${cost.toLocaleString()} 萬`],
+              ["剩餘資金", `${Number(state.funds).toLocaleString()} 萬`]
+            ]
+          });
         } catch (err) {
           console.error("upgradeFacility error:", err);
           showToast("⚠️ 設施升級時發生異常，請重試。");
@@ -1986,8 +2228,16 @@
             const diff = amt - prevSal;
             logNews(`✍️ 【加碼續約成功】港都海鷗與【${p.name}】簽下 ${amt} 萬新約（${diff >= 0 ? `+${diff}` : diff}萬）。`);
             SoundFX.coin();
-            showToast(`✍️ 【${p.name}】接受 ${amt} 萬續約條件！`);
             renderAll();
+            showActionResult({
+              icon: "✍️",
+              title: "續約成功",
+              body: `【${p.name}】接受 ${amt.toLocaleString()} 萬續約條件，繼續為港都海鷗效力！`,
+              details: [
+                ["原薪資", `${prevSal.toLocaleString()} 萬`],
+                ["新薪資", `${amt.toLocaleString()} 萬（${diff >= 0 ? "+" : ""}${diff.toLocaleString()} 萬）`]
+              ]
+            });
             return;
           }
 
@@ -2010,7 +2260,16 @@
               };
               logNews(`🤝 【降薪協商達成（成功率${odds}%）】${p.name} 同意降薪至 ${amt} 萬（節省 ${prevSal - amt} 萬）。`);
               SoundFX.coin();
-              showToast(`🤝 【${p.name}】同意降薪至 ${amt} 萬（成功率 ${odds}%）！`);
+              showActionResult({
+                icon: "🤝",
+                title: "降薪協商達成",
+                body: `【${p.name}】同意降薪至 ${amt.toLocaleString()} 萬（成功率 ${odds}%）。`,
+                details: [
+                  ["原薪資", `${prevSal.toLocaleString()} 萬`],
+                  ["新薪資", `${amt.toLocaleString()} 萬`],
+                  ["節省", `${(prevSal - amt).toLocaleString()} 萬`]
+                ]
+              });
             } else {
               state.offseasonNegotiations.decisions[p.id] = {
                 status: "rejected_cut",
@@ -2020,7 +2279,12 @@
                 season: state.season
               };
               logNews(`💢 【降薪協商未果（成功率${odds}%）】${p.name} 婉拒 ${amt} 萬降薪，可改提加碼續約或放行 FA。`);
-              showToast(`💢 【${p.name}】婉拒 ${amt} 萬降薪！可加碼續約或放行 FA`);
+              showActionResult({
+                icon: "💢",
+                title: "降薪協商未果",
+                body: `【${p.name}】婉拒 ${amt.toLocaleString()} 萬降薪（成功率 ${odds}%）。可改提加碼續約或放行 FA。`,
+                details: [["目前薪資", `${p.salary.toLocaleString()} 萬`], ["期望薪資", `約 ${ev.expectedSalary.toLocaleString()} 萬`]]
+              });
             }
             renderAll();
             return;
@@ -2081,7 +2345,12 @@
           if (count > 0) {
             logNews(`✍️ 【批次續約完成】已依期望薪資完成 ${count} 名球員續約。`);
             SoundFX.coin();
-            showToast(`✍️ 已完成 ${count} 名球員期望薪資續約！`);
+            showActionResult({
+              icon: "✍️",
+              title: "批次續約完成",
+              body: `已依期望薪資完成 ${count} 名球員續約。`,
+              details: [["續約人數", `${count} 名`], ["目前資金", `${Number(state.funds).toLocaleString()} 萬`]]
+            });
           } else {
             showToast("ℹ️ 目前所有陣中球員皆已完成本季續約談判。");
           }
@@ -3194,7 +3463,8 @@
             const me = state.teams.SEAGULLS;
             const p = me.roster.find(x => x.id === pid);
             if (p) {
-              if (p.squad === "FARM") {
+              const promoted = p.squad === "FARM";
+              if (promoted) {
                 if (me.roster.filter(x => x.squad === "FIRST").length >= 28) { showToast("⚠️ 一軍已滿 28 人！"); return; }
                 p.squad = "FIRST";
               } else {
@@ -3202,6 +3472,15 @@
                 p.squad = "FARM";
               }
               renderAll();
+              showActionResult({
+                icon: promoted ? "⬆️" : "⬇️",
+                title: promoted ? "升上一軍" : "下放二軍",
+                body: `【${p.name}】已${promoted ? "升上一軍" : "下放二軍"}。`,
+                details: [
+                  ["一軍人數", `${me.roster.filter(x => x.squad === "FIRST").length} / 28`],
+                  ["二軍人數", `${me.roster.filter(x => x.squad === "FARM").length} / 32`]
+                ]
+              });
             }
             return;
           }
@@ -3219,14 +3498,18 @@
                 rel.team = "FOREIGN_POOL";
                 if (!state.openForeignIds.includes(rel.id)) state.openForeignIds.push(rel.id);
                 logNews(`🌎 外籍洋將【${rel.name}】釋出並重返 100 人外籍總庫。`);
-                showToast(`🌎 【${rel.name}】已釋出回外籍池！`);
               } else {
                 rel.team = "FREE_AGENT";
                 state.releasedFA.unshift(rel);
                 logNews(`🆓 【${rel.name}】遭釋出進入自由球員市場（春訓第1週前未簽約將轉退役回選秀池）。`);
-                showToast(`🆓 【${rel.name}】已釋出至自由市場！`);
               }
               renderAll();
+              showActionResult({
+                icon: rel.isForeign ? "🌎" : "🆓",
+                title: "釋出完成",
+                body: rel.isForeign ? `【${rel.name}】已釋出回外籍池。` : `【${rel.name}】已釋出至自由球員市場。`,
+                details: [["球團人數", `${me.roster.length} / 60`]]
+              });
             }
             return;
           }
@@ -3286,6 +3569,12 @@
             }
             const trLv = Math.max(1, Number(state.facilities.training) || 1);
             const isSpringCamp = state.week <= 5;
+            const statBefore = { speed: p.speed, contact: p.contact, power: p.power, fielding: p.fielding, control: p.control, stamina: p.stamina, maxSpeed: p.maxSpeed };
+            const statLabels = { speed: "速度", contact: "打擊", power: "力量", fielding: "守備", control: "控球", stamina: "體力", maxSpeed: "最快球速" };
+            const trainingDetails = () => Object.keys(statLabels)
+              .filter(k => Number(p[k]) !== Number(statBefore[k]))
+              .map(k => [statLabels[k], `${statBefore[k]} → ${p[k]}`])
+              .concat([["特訓費用", `-${cost} 萬`], ["剩餘資金", `${Number(state.funds).toLocaleString()} 萬`]]);
             if (isSpringCamp) {
               pushLedger("training", cost, `春訓特訓：${p.name}（${focusLabel}）`);
               const successRate = Math.min(98, (state.week <= 4 ? 85 : 75) + (trLv - 1) * 6);
@@ -3293,11 +3582,25 @@
                 grantTrainingGain(p, focus);
                 logNews(`🌸 【春訓特訓成功】第${state.week}週【${p.name}】完成「${focusLabel}」，能力顯著提升！`);
                 SoundFX.coin();
-                showToast(`🌸 【${p.name}】春訓特訓成功！能力已提升（-${cost}萬）`);
+                renderAll();
+                showActionResult({
+                  icon: "🏋️",
+                  title: "春訓特訓成功",
+                  body: `【${p.name}】完成「${focusLabel}」，能力顯著提升！`,
+                  details: trainingDetails()
+                });
+                return;
               } else {
                 grantTrainingGain(p, "subGrowth");
                 logNews(`🌸 【春訓特訓完成】第${state.week}週【${p.name}】完成「${focusLabel}」並累積基礎能力。`);
-                showToast(`🌸 【${p.name}】完成春訓特訓並獲得基礎成長（-${cost}萬）`);
+                renderAll();
+                showActionResult({
+                  icon: "🌸",
+                  title: "春訓特訓完成",
+                  body: `【${p.name}】完成「${focusLabel}」並獲得基礎成長。`,
+                  details: trainingDetails()
+                });
+                return;
               }
             } else {
               if (state.inSeasonTraining.length >= 2) {
@@ -3308,7 +3611,14 @@
               state.inSeasonTraining.push({ playerId: p.id, focus, label: focusLabel });
               logNews(`🏋️ 【季中特訓啟動】已安排【${p.name}】進行「${focusLabel}」，將於每 10 場結算！`);
               SoundFX.coin();
-              showToast(`🏋️ 已安排【${p.name}】季中特訓（-${cost}萬），每 10 場結算！`);
+              renderAll();
+              showActionResult({
+                icon: "🏋️",
+                title: "季中特訓已安排",
+                body: `已安排【${p.name}】進行「${focusLabel}」，每 10 場結算一次成長。`,
+                details: [["特訓費用", `-${cost} 萬`], ["目前特訓組數", `${state.inSeasonTraining.length} / 2`], ["剩餘資金", `${Number(state.funds).toLocaleString()} 萬`]]
+              });
+              return;
             }
             renderAll();
             return;
@@ -3336,8 +3646,13 @@
               weeksLeft: 1,
               accepted
             });
-            showToast("📨 交易提案已送出！AI 將於 1 週（5場）後回覆。");
             renderAll();
+            showActionResult({
+              icon: "📨",
+              title: "交易提案已送出",
+              body: `已向【${state.teams[tradePartnerId].name}】提出交易，AI 將於 1 週（5 場）後回覆。`,
+              details: [["附帶現金", `${cash.toLocaleString()} 萬`]]
+            });
             return;
           }
 
@@ -3353,8 +3668,13 @@
               p.squad = me.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
               me.roster.push(p);
               SoundFX.coin();
-              showToast(`🌎 成功簽下外籍洋將【${p.name}】！`);
               renderAll();
+              showActionResult({
+                icon: "🌎",
+                title: "簽約成功",
+                body: `成功簽下外籍洋將【${p.name}】，編入${p.squad === "FIRST" ? "一軍" : "二軍"}！`,
+                details: [["薪資", `${Number(p.salary).toLocaleString()} 萬`], ["外籍洋將", `${me.roster.filter(x => x.isForeign).length} / 4`], ["球團人數", `${me.roster.length} / 60`]]
+              });
             }
             return;
           }
@@ -3369,8 +3689,13 @@
               rk.team = "SEAGULLS"; rk.squad = "FARM";
               me.roster.push(rk);
               SoundFX.coin();
-              showToast(`🎓 指名簽下新秀【${rk.name}】編入二軍！`);
               renderAll();
+              showActionResult({
+                icon: "🎓",
+                title: "選秀指名成功",
+                body: `指名簽下新秀【${rk.name}】，編入二軍培養！`,
+                details: [["年齡", `${rk.age} 歲`], ["薪資", `${Number(rk.salary).toLocaleString()} 萬`], ["球團人數", `${me.roster.length} / 60`]]
+              });
             }
             return;
           }
@@ -3386,8 +3711,13 @@
               fa.squad = me.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
               me.roster.push(fa);
               SoundFX.coin();
-              showToast(`🆓 成功簽約【${fa.name}】！`);
               renderAll();
+              showActionResult({
+                icon: "✍️",
+                title: "簽約成功",
+                body: `成功簽下【${fa.name}】，編入${fa.squad === "FIRST" ? "一軍" : "二軍"}！`,
+                details: [["薪資", `${Number(fa.salary).toLocaleString()} 萬`], ["球團人數", `${me.roster.length} / 60`]]
+              });
             }
             return;
           }
@@ -3400,8 +3730,8 @@
             if (idx !== -1) {
               const [c] = list.splice(idx, 1);
               state.cheerReservePool.unshift(c);
-              showToast(`💃 【${c.name}】已釋出回預備名單。`);
               renderAll();
+              showActionResult({ icon: "💃", title: "啦啦隊異動", body: `【${c.name}】已釋出回預備名單。`, details: [["啦啦隊人數", `${list.length} / 10`]] });
             }
             return;
           }
@@ -3416,8 +3746,8 @@
               const [c] = state.cheerReservePool.splice(idx, 1);
               list.push(c);
               SoundFX.coin();
-              showToast(`💃 歡迎【${c.name}】加入港都海鷗啦啦隊！`);
               renderAll();
+              showActionResult({ icon: "💃", title: "歡迎加入", body: `歡迎【${c.name}】加入港都海鷗啦啦隊！`, details: [["啦啦隊人數", `${list.length} / 10`]] });
             }
             return;
           }
@@ -3440,8 +3770,13 @@
             if (ob.abilities && ob.abilities[0]) {
               if (!pupil.abilities.some(a => a.name === ob.abilities[0].name)) pupil.abilities.unshift({ ...ob.abilities[0] });
               SoundFX.coin();
-              showToast(`🏆 傳奇【${ob.name}】將【${ob.abilities[0].name}】傳授給【${pupil.name}】！`);
               renderAll();
+              showActionResult({
+                icon: "🏆",
+                title: "傳奇傳承完成",
+                body: `傳奇【${ob.name}】將「${ob.abilities[0].name}」傳授給【${pupil.name}】！`,
+                details: [["傳授能力", ob.abilities[0].name], ["受教球員", pupil.name]]
+              });
             }
             return;
           }
@@ -3452,8 +3787,13 @@
             try {
               localStorage.setItem(`glory_club_v2_slot_${sl}`, JSON.stringify(state));
               SoundFX.coin();
-              showToast(`💾 已儲存至存檔槽 #${sl}！`);
               renderAll();
+              showActionResult({
+                icon: "💾",
+                title: "存檔成功",
+                body: `已儲存至存檔槽 #${sl}。`,
+                details: [["進度", `第 ${state.season} 季・第 ${state.week}/52 週`], ["資金", `${Number(state.funds).toLocaleString()} 萬`]]
+              });
             } catch (_e) { showToast("⚠️ 儲存失敗！"); }
             return;
           }
@@ -3468,8 +3808,13 @@
               state = sanitizeState(JSON.parse(raw));
               autoSaveNow();
               SoundFX.coin();
-              showToast(`📂 已讀取存檔槽 #${sl}！`);
               renderAll();
+              showActionResult({
+                icon: "📂",
+                title: "讀檔成功",
+                body: `已讀取存檔槽 #${sl}，歡迎回來！`,
+                details: [["進度", `第 ${state.season} 季・第 ${state.week}/52 週`], ["資金", `${Number(state.funds).toLocaleString()} 萬`]]
+              });
             } catch (_e) { showToast("⚠️ 讀檔失敗！"); }
             return;
           }
@@ -3492,8 +3837,13 @@
               state = imported;
               autoSaveNow();
               SoundFX.coin();
-              showToast("📥 已匯入 JSON 存檔！");
               renderAll();
+              showActionResult({
+                icon: "📥",
+                title: "匯入成功",
+                body: "已匯入 JSON 存檔。",
+                details: [["進度", `第 ${state.season} 季・第 ${state.week}/52 週`]]
+              });
             } catch (_e) { showToast("⚠️ JSON 格式無效！"); }
             return;
           }
@@ -3504,7 +3854,12 @@
             autoSaveNow();
             closeModule();
             renderAll();
-            showToast("🌸 已開啟全新第 1 季球團生涯！");
+            showActionResult({
+              icon: "🌸",
+              title: "全新球團生涯",
+              body: "已開啟全新第 1 季，帶領港都海鷗衝擊總冠軍吧！",
+              details: [["起始資金", `${Number(state.funds).toLocaleString()} 萬`]]
+            });
           }
         } catch (err) {
           console.error("click handler error:", err);
@@ -3522,6 +3877,13 @@
       document.getElementById("btn-sim-5").addEventListener("click", () => advanceGames(5));
       document.getElementById("btn-close-modal").addEventListener("click", closeModule);
       document.getElementById("btn-close-player").addEventListener("click", () => document.getElementById("player-modal").classList.remove("open"));
+      document.getElementById("btn-result-ok").addEventListener("click", (e) => { e.stopPropagation(); closeActionResult(); });
+      document.getElementById("result-modal").addEventListener("click", (e) => {
+        if (e.target.id === "result-modal") { e.stopPropagation(); closeActionResult(); }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isActionResultOpen()) closeActionResult();
+      });
 
       document.getElementById("btn-bgm-toggle").addEventListener("click", (e) => { e.stopPropagation(); CheerBGM.toggle(); });
       document.getElementById("btn-bgm-next").addEventListener("click", (e) => { e.stopPropagation(); CheerBGM.unlock(); CheerBGM.nextTrack(); });
