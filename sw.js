@@ -1,5 +1,5 @@
 // 榮耀球團：王牌經理人 — 離線快取
-const CACHE_NAME = 'glory-club-v3-cache';
+const CACHE_NAME = 'glory-club-v4-cache';
 const CORE_ASSETS = ['./','./index.html','./manifest.webmanifest','./icon.svg'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting()));

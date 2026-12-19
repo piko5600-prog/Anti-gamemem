@@ -554,6 +554,17 @@
     }
     .start-backdrop.open { display: flex; }
     .start-card { width: 100%; max-width: 420px; text-align: center; }
+    .season-countdown { margin: 4px 0 14px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(250, 204, 21, .55); background: linear-gradient(135deg, rgba(30, 58, 95, .92), rgba(12, 84, 56, .92)); color: #fef9c3; font-size: 14px; font-weight: 700; line-height: 1.65; }
+    .season-countdown b { color: #fde047; font-size: 17px; }
+    .start-btn.season27 { border: 1px solid rgba(250, 204, 21, .65); background: linear-gradient(135deg, rgba(120, 72, 20, .35), rgba(30, 58, 95, .35)); }
+    .s27-vs { font-size: 21px; font-weight: 900; margin: 10px 0 2px; color: #f8fafc; }
+    .s27-sub { font-size: 13px; color: #cbd5e1; margin-bottom: 8px; }
+    .s27-score { font-size: 40px; font-weight: 900; letter-spacing: .06em; margin: 6px 0; color: #fef08a; }
+    .s27-win { color: #4ade80; font-weight: 900; }
+    .s27-lose { color: #f87171; font-weight: 900; }
+    .s27-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+    .s27-table th, .s27-table td { border-bottom: 1px solid rgba(148, 163, 184, .25); padding: 6px 4px; text-align: center; color: #e2e8f0; }
+    .s27-verdict { font-size: 15px; font-weight: 800; color: #fef9c3; line-height: 1.6; margin: 8px 0 4px; }
     .start-ball { font-size: 58px; line-height: 1.1; }
     .start-title {
       font-size: 30px; font-weight: 900; color: #fde047; letter-spacing: 2px;
@@ -671,6 +682,7 @@
         <div class="start-title" id="start-title">榮耀球團</div>
         <div class="start-subtitle">王牌經理人 ・ Glory Club: Ace Manager</div>
         <div class="start-desc">帶領港都海鷗衝擊總冠軍，打造 20 年王朝！<br>請選擇如何開始這次經營：</div>
+        <div class="season-countdown" id="season-countdown"></div>
         <button type="button" class="start-btn primary" id="btn-start-new">🌸 開啟新遊戲
           <span class="start-btn-sub">全新第 1 季，從頭開始經營</span>
         </button>
@@ -679,6 +691,22 @@
         </button>
         <button type="button" class="start-btn" id="btn-start-load">📂 讀取存檔紀錄
           <span class="start-btn-sub">從手動存檔槽讀取之前的進度</span>
+        </button>
+        <button type="button" class="start-btn season27" id="btn-start-season27">⚾ 2027 開季限定挑戰
+          <span class="start-btn-sub">熱身賽 3 場＋開幕戰・獨立模式，不影響你的存檔</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Season 2027 Limited Mode (開季限定挑戰) -->
+    <div class="start-backdrop" id="season27-screen" role="dialog" aria-modal="true" aria-labelledby="season27-title">
+      <div class="start-card">
+        <div class="start-ball">⚾</div>
+        <div class="start-title" id="season27-title" style="font-size:26px;">2027 開季限定挑戰</div>
+        <div class="start-subtitle">官辦熱身賽 3/8–3/21 ・ 例行賽 3/27 開幕</div>
+        <div id="season27-body"></div>
+        <button type="button" class="start-btn" id="btn-season27-exit">↩ 回開局畫面
+          <span class="start-btn-sub">離開限定模式（挑戰進度不保存）</span>
         </button>
       </div>
     </div>
@@ -4264,6 +4292,84 @@
         }
       });
 
+      // ==================== 2027 開季倒數 & 限定挑戰 ====================
+      function daysUntilDate(y, m, d) {
+        const now = new Date();
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        return Math.round((Date.UTC(y, m, d) - today) / 86400000);
+      }
+      function renderSeasonCountdown() {
+        const el = document.getElementById("season-countdown");
+        if (!el) return;
+        const dSpring = daysUntilDate(2027, 2, 8);
+        const dOpen = daysUntilDate(2027, 2, 27);
+        if (dOpen > 0 && dSpring > 0) el.innerHTML = `🔥 官辦熱身賽 3/8 開打・倒數 <b>${dSpring}</b> 天<br>⚾ 例行賽開幕戰 3/27・倒數 <b>${dOpen}</b> 天`;
+        else if (dOpen > 0) el.innerHTML = `🔥 熱身賽進行中（3/8–3/21）<br>⚾ 例行賽開幕戰 3/27・倒數 <b>${dOpen}</b> 天`;
+        else if (dOpen === 0) el.innerHTML = `🎉 今天開幕！2027 例行賽正式開打`;
+        else el.innerHTML = `⚾ 2027 球季進行中・一起為海鷗加油！`;
+      }
+      let season27 = null;
+      function startSeason27() {
+        const mini = initNewState();
+        const others = TEAMS_CONFIG.filter(t => !t.isUser).map(t => mini.teams[t.id]);
+        const shuffled = others.slice();
+        for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const tmp = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = tmp; }
+        const opener = others.reduce((a, b) => (getTeamPower(b) > getTeamPower(a) ? b : a));
+        season27 = { me: mini.teams.SEAGULLS, idx: 0, games: [
+          { label: "熱身賽第 1 場", opp: shuffled[0], home: true, played: false },
+          { label: "熱身賽第 2 場", opp: shuffled[1], home: false, played: false },
+          { label: "熱身賽第 3 場", opp: shuffled[2], home: true, played: false },
+          { label: "開幕戰", opp: opener, home: true, played: false }
+        ] };
+        hideStartScreen();
+        document.getElementById("season27-screen").classList.add("open");
+        renderSeason27();
+      }
+      function exitSeason27() {
+        season27 = null;
+        document.getElementById("season27-screen").classList.remove("open");
+        showStartScreen();
+      }
+      function renderSeason27() {
+        const body = document.getElementById("season27-body");
+        if (!season27) return;
+        if (season27.idx >= season27.games.length) { renderSeason27Summary(); return; }
+        const g = season27.games[season27.idx];
+        const vs = g.home ? `港都海鷗 vs ${g.opp.name}` : `${g.opp.name} vs 港都海鷗`;
+        const place = g.home ? "海鷗主場" : "作客對方主場";
+        body.innerHTML = `<div class="s27-sub">第 ${season27.idx + 1} 場 / 共 4 場</div><div class="s27-vs">${g.label}</div><div class="s27-vs" style="font-size:18px;">${vs}</div><div class="s27-sub">${place}・${g.label === "開幕戰" ? "2027 例行賽開幕戰，全力搶下開季首勝！" : "熱身賽以調整手感為主，勝負不計入例行賽戰績。"}</div><button type="button" class="start-btn primary" id="btn-season27-play">⚾ 開始比賽</button>`;
+        document.getElementById("btn-season27-play").addEventListener("click", playSeason27Game);
+      }
+      function playSeason27Game() {
+        if (!season27) return;
+        const g = season27.games[season27.idx];
+        const res = g.home ? playMatch(season27.me, g.opp, false) : playMatch(g.opp, season27.me, false);
+        g.myRuns = g.home ? res.homeRuns : res.awayRuns;
+        g.oppRuns = g.home ? res.awayRuns : res.homeRuns;
+        g.won = g.myRuns > g.oppRuns;
+        g.played = true;
+        const body = document.getElementById("season27-body");
+        const last = season27.idx >= season27.games.length - 1;
+        body.innerHTML = `<div class="s27-vs">${g.label}・比賽結果</div><div class="s27-score">海鷗 ${g.myRuns} : ${g.oppRuns} ${g.opp.short}</div><div class="${g.won ? "s27-win" : "s27-lose"}" style="font-size:19px;">${g.won ? "🎉 海鷗獲勝！" : "😤 海鷗落敗"}</div><div class="s27-sub">${g.label === "開幕戰" ? (g.won ? "開幕戰旗開得勝，2027 球季有個好開始！" : "開幕戰沒能拿下，球季還很長，繼續加油！") : (g.won ? "手感不錯，繼續保持！" : "熱身賽就是要找出問題，下一場調整回來！")}</div><button type="button" class="start-btn primary" id="btn-season27-next">${last ? "🏁 查看挑戰總結" : "➡ 下一場"}</button>`;
+        document.getElementById("btn-season27-next").addEventListener("click", () => { season27.idx += 1; renderSeason27(); });
+      }
+      function renderSeason27Summary() {
+        const body = document.getElementById("season27-body");
+        const gs = season27.games;
+        const spring = gs.slice(0, 3);
+        const sw = spring.filter(g => g.won).length;
+        const opener = gs[3];
+        const rows = gs.map(g => `<tr><td>${g.label}</td><td>${g.opp.name}</td><td>${g.myRuns} : ${g.oppRuns}</td><td class="${g.won ? "s27-win" : "s27-lose"}">${g.won ? "勝" : "敗"}</td></tr>`).join("");
+        let verdict;
+        if (opener.won) verdict = "🏆 開幕戰告捷！帶著好手感迎接 2027 新球季！";
+        else if (sw >= 2) verdict = "💪 熱身賽手感火熱，開幕戰雖敗，球季才剛開始！";
+        else verdict = "🌱 熱身賽以調整為主，開幕後才是真正的戰場！";
+        body.innerHTML = `<div class="s27-vs">挑戰總結</div><table class="s27-table"><tr><th>場次</th><th>對手</th><th>比數（海鷗:對手）</th><th>結果</th></tr>${rows}</table><div class="s27-sub">熱身賽 ${sw} 勝 ${3 - sw} 敗・開幕戰${opener.won ? "勝利" : "落敗"}</div><div class="s27-verdict">${verdict}</div><button type="button" class="start-btn primary" id="btn-season27-again">🔄 再挑戰一次</button>`;
+        document.getElementById("btn-season27-again").addEventListener("click", startSeason27);
+      }
+      renderSeasonCountdown();
+      document.getElementById("btn-start-season27").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); startSeason27(); });
+      document.getElementById("btn-season27-exit").addEventListener("click", exitSeason27);
       document.getElementById("btn-start-new").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); startNewGameFromMenu(); });
       document.getElementById("btn-start-continue").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); continueAutoSave(); });
       document.getElementById("btn-start-load").addEventListener("click", () => { if (!CheerBGM.unlocked) CheerBGM.unlock(); openLoadFromMenu(); });
