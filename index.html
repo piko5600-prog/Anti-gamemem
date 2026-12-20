@@ -698,6 +698,12 @@
       </div>
     </div>
 
+    <script>
+    // slowfix: paint the start screen as soon as its markup arrives; the main program below
+    // is still downloading and re-runs showStartScreen() on boot, which also wires the buttons.
+    document.getElementById("start-screen").classList.add("open");
+    </script>
+
     <!-- Season 2027 Limited Mode (開季限定挑戰) -->
     <div class="start-backdrop" id="season27-screen" role="dialog" aria-modal="true" aria-labelledby="season27-title">
       <div class="start-card">
