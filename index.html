@@ -187,6 +187,122 @@
     .facility-node.hl { filter: drop-shadow(0 0 5px #fbbf24) drop-shadow(0 0 12px rgba(251, 191, 36, 0.85)); animation: townPulse 0.9s ease-in-out infinite alternate; }
     @keyframes townPulse { from { opacity: 1; } to { opacity: 0.82; } }
 
+    /* v16: AI 城鎮背景圖＋透明點擊區（assets.js 背景載入，未到齊前維持上方 SVG 城鎮） */
+    .town-art-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 6px 7px;
+      container-type: size;
+    }
+    .town-art-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1536 / 1184;
+      max-height: 100%;
+    }
+    @supports (width: 1cqw) {
+      .town-art-stage {
+        width: min(100cqw, calc(100cqh * 1.297297));
+        height: min(100cqh, calc(100cqw / 1.297297));
+        aspect-ratio: auto;
+      }
+    }
+    .town-art-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(2, 32, 12, 0.35);
+      pointer-events: none;
+      user-select: none;
+    }
+    .town-hotspot {
+      position: absolute;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      overflow: visible;
+    }
+    .town-hotspot::before {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border: 3px solid transparent;
+      border-radius: 18px;
+      pointer-events: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .facility-node.town-hotspot.hl { filter: none; animation: none; }
+    .town-hotspot.hl::before {
+      border-color: #fbbf24;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.78), 0 0 16px 5px rgba(251, 191, 36, 0.88), inset 0 0 18px rgba(251, 191, 36, 0.30);
+      animation: townPulse 0.9s ease-in-out infinite alternate;
+    }
+    .town-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: block;
+      background: rgba(4, 22, 38, 0.90);
+      border: 1.3px solid #38bdf8;
+      border-radius: 8px;
+      padding: 2px 3px 3px;
+      text-align: center;
+      box-shadow: 0 2px 7px rgba(2, 20, 10, 0.40);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .town-hotspot:active .town-label { transform: translate(-50%, -50%) scale(0.96); }
+    .town-hotspot.hl .town-label {
+      border-color: #fde047 !important;
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.78), 0 0 14px rgba(251, 191, 36, 0.92);
+    }
+    .town-label-name {
+      display: block;
+      color: #ffffff;
+      font-size: clamp(9px, 2.7cqw, 13px);
+      line-height: 1.12;
+      font-weight: 900;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .town-label-sub {
+      display: block;
+      color: #bae6fd;
+      font-size: clamp(6.5px, 1.9cqw, 9.5px);
+      line-height: 1.15;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .town-pin {
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #f59e0b;
+      color: #ffffff;
+      border: 1.2px solid #ffffff;
+      border-radius: 999px;
+      padding: 1px 5px;
+      font-size: clamp(7px, 2cqw, 9px);
+      line-height: 1.25;
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(2, 20, 10, 0.42);
+    }
+    .town-pin.hot { background: #f43f5e; }
+    .town-pin.ok { background: #10b981; }
+
     /* NEXT Banner (下一場／下一個行程) */
     .next-bar {
       flex: 0 0 auto;
@@ -5004,6 +5120,50 @@
         records: ["ob", "system"]
       };
       let townCat = "";
+      // v16: AI 城鎮圖由 assets.js 背景載入；未到齊／載入失敗時維持原 SVG 城鎮，可正常遊玩。
+      let townArtUrl = "";
+      let townArtReady = false;
+      let townArtLoadStarted = false;
+      // hit=[left,top,width,height] 為圖上建築邊界（百分比）；plate=[cx,cy] 為名牌中心（百分比，刻意錯位避免重疊）。
+      const TOWN_ART_LAYOUT = {
+        schedule:   { hit: [31.8, 23.5, 36.3, 39.2], plate: [50.0, 63.8], plateW: 26.0, z: 1 },
+        facilities: { hit: [7.0, 1.5, 19.7, 22.5],   plate: [16.5, 22.8], plateW: 18.5, z: 5 },
+        draft:      { hit: [26.5, 0.5, 17.0, 18.3],  plate: [35.0, 20.8], plateW: 18.5, z: 5 },
+        cheer:      { hit: [54.3, 1.0, 14.2, 18.2],  plate: [61.5, 20.8], plateW: 20.0, z: 5 },
+        ob:         { hit: [74.5, 6.2, 18.7, 21.8],  plate: [86.0, 26.8], plateW: 18.5, z: 5 },
+        training:   { hit: [3.9, 26.3, 17.6, 20.0],  plate: [12.5, 44.8], plateW: 18.5, z: 4 },
+        trade:      { hit: [80.0, 27.8, 17.7, 19.0], plate: [89.0, 45.8], plateW: 18.5, z: 4 },
+        roster:     { hit: [1.4, 48.5, 15.6, 23.0],  plate: [10.0, 67.8], plateW: 19.0, z: 4 },
+        foreign:    { hit: [79.8, 49.2, 16.8, 26.8], plate: [88.5, 73.2], plateW: 18.0, z: 4 },
+        fa:         { hit: [18.5, 71.4, 18.5, 17.1], plate: [26.0, 90.2], plateW: 18.5, z: 3 },
+        finance:    { hit: [41.8, 71.8, 16.4, 18.9], plate: [50.0, 92.0], plateW: 18.5, z: 3 },
+        system:     { hit: [64.6, 67.2, 14.5, 20.9], plate: [73.0, 88.8], plateW: 18.5, z: 3 }
+      };
+      function loadTownArtAssets() {
+        if (townArtLoadStarted) return;
+        townArtLoadStarted = true;
+        try {
+          const sc = document.createElement("script");
+          sc.src = "assets.js";
+          sc.async = true;
+          sc.onload = () => {
+            try {
+              const url = window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.town;
+              if (!url) return;
+              const img = new Image();
+              img.onload = () => {
+                townArtUrl = url;
+                townArtReady = true;
+                if (state) renderStadiumMap();
+              };
+              img.onerror = () => {};
+              img.src = url;
+            } catch (_e) {}
+          };
+          sc.onerror = () => {};
+          document.head.appendChild(sc);
+        } catch (_e) {}
+      }
       // 建築待辦標記條件（與 12 宮格 badge 同一組判斷，沒有待辦就不顯示）
       function getTownPins() {
         const me = state.teams.SEAGULLS;
@@ -5087,14 +5247,44 @@
           const stadPin = pins.schedule;
           const stadPinW = stadPin ? 14 + stadPin.text.length * 9 : 0;
 
-          container.innerHTML = `
+          const hudHtml = `
             <div class="town-hud">
               <span class="town-chip">📅 第<b>${Math.min(20, state.season)}</b>季 W<b>${state.week}</b></span>
               <span class="town-chip">👥 人氣 <b>${fmtPop(ch.avgPopExact)}</b> ${cheerTrendHtml(ch.trend, "啦啦隊本週人氣趨勢")}</span>
               <span class="town-chip">⭐ 聲望 <b>${state.reputation}</b></span>
               <span class="town-chip">🔥 連勝 <b>${state.winStreak}</b></span>
               <span class="town-chip">🏆 冠軍 <b>${state.championships}</b></span>
-            </div>
+            </div>`;
+
+          if (townArtReady && townArtUrl) {
+            const stadiumNode = {
+              mod: "schedule", name: "🏟️ 港都巨蛋", c: ["#7dd3fc", "#38bdf8", "#0284c7"],
+              sub: `Lv.${fac.stadium}・票房 ${mult.ticketPct}%・連勝 ${state.winStreak}`
+            };
+            const artNode = (b) => {
+              const L = TOWN_ART_LAYOUT[b.mod];
+              const pin = pins[b.mod];
+              const labelLeft = ((L.plate[0] - L.hit[0]) / L.hit[2] * 100).toFixed(2);
+              const labelTop = ((L.plate[1] - L.hit[1]) / L.hit[3] * 100).toFixed(2);
+              const labelWidth = ((L.plateW || 18.5) / L.hit[2] * 100).toFixed(2);
+              return `<button type="button" class="facility-node town-hotspot" data-mod="${b.mod}" aria-label="${b.name}" style="left:${L.hit[0]}%;top:${L.hit[1]}%;width:${L.hit[2]}%;height:${L.hit[3]}%;z-index:${L.z || 2}"><span class="bplate town-label" style="left:${labelLeft}%;top:${labelTop}%;width:${labelWidth}%;border-color:${b.c[2]}">${pin ? `<span class="town-pin ${pin.cls || ""}">${pin.text}</span>` : ""}<span class="town-label-name">${b.name}</span><span class="town-label-sub">${b.sub}</span></span></button>`;
+            };
+            container.innerHTML = hudHtml + `
+            <div class="town-art-wrap">
+              <div class="town-art-stage" role="group" aria-label="球團城鎮地圖">
+                <img class="town-art-img" src="${townArtUrl}" alt="" draggable="false">
+                ${[stadiumNode, ...buildings].map(artNode).join("")}
+              </div>
+            </div>`;
+            if (townCat && TOWN_CATS[townCat]) {
+              container.querySelectorAll(".facility-node").forEach(n => {
+                if (TOWN_CATS[townCat].includes(n.getAttribute("data-mod"))) n.classList.add("hl");
+              });
+            }
+            return;
+          }
+
+          container.innerHTML = hudHtml + `
             <div class="town-svg-wrap">
             <svg viewBox="0 0 420 322" preserveAspectRatio="xMidYMid meet" aria-label="球團城鎮地圖">
               <defs>
@@ -8160,6 +8350,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           if (!pendingAutoSave) state = initNewState();
           renderAll();
           showStartScreen();
+          loadTownArtAssets();
           CheerBGM.updateLabel();
         } catch (err) {
           console.error("Boot error:", err);
