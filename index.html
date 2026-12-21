@@ -145,22 +145,158 @@
       cursor: pointer;
     }
 
-    /* Upper Half: Enlarged Interactive Stadium & Facilities Blueprint Map */
+    /* Upper Half: Isometric Club Town Map (主畫面球團城鎮) */
     .map-section {
-      flex: 0 0 43%;
-      min-height: 228px;
-      max-height: 345px;
+      flex: 1 1 auto;
+      min-height: 0;
       position: relative;
-      background: radial-gradient(circle at 50% 48%, #0e2842 0%, #081626 72%, #050c15 100%);
+      background: linear-gradient(180deg, #a8dcff 0%, #cdeffd 16%, #9ed98a 34%, #86c96e 100%);
       border-bottom: 1px solid rgba(56, 189, 248, 0.28);
       display: flex;
-      align-items: center;
-      justify-content: center;
+      flex-direction: column;
       overflow: hidden;
     }
-    .map-section svg { width: 100%; height: 100%; display: block; }
+    .town-hud {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 5px;
+      padding: 6px 8px 2px;
+      justify-content: space-between;
+    }
+    .town-chip {
+      flex: 1 1 0;
+      min-width: 0;
+      background: rgba(4, 24, 43, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      color: #fff;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 2px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 2px 5px rgba(2, 32, 12, 0.25);
+    }
+    .town-chip b { color: #fde047; font-weight: 900; }
+    .town-svg-wrap { flex: 1 1 auto; min-height: 0; position: relative; }
+    .town-svg-wrap svg { width: 100%; height: 100%; display: block; }
     .facility-node { cursor: pointer; transition: opacity 0.15s ease; }
     .facility-node:active { opacity: 0.78; }
+    .facility-node.hl { filter: drop-shadow(0 0 5px #fbbf24) drop-shadow(0 0 12px rgba(251, 191, 36, 0.85)); animation: townPulse 0.9s ease-in-out infinite alternate; }
+    @keyframes townPulse { from { opacity: 1; } to { opacity: 0.82; } }
+
+    /* NEXT Banner (下一場／下一個行程) */
+    .next-bar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: linear-gradient(90deg, #7c2d12, #b45309 55%, #92400e);
+      border-bottom: 1px solid rgba(251, 191, 36, 0.5);
+      padding: 5px 10px;
+      cursor: pointer;
+      z-index: 9;
+    }
+    .next-bar:active { filter: brightness(1.2); }
+    .next-tag {
+      background: #fbbf24;
+      color: #451a03;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 5px;
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+    }
+    .next-txt {
+      flex: 1;
+      min-width: 0;
+      color: #fff7ed;
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .next-arrow { color: #fde68a; font-size: 16px; font-weight: 900; flex-shrink: 0; }
+
+    /* Bottom Category Toolbar (分類工具列) */
+    .town-toolbar {
+      flex: 0 0 auto;
+      display: flex;
+      gap: 5px;
+      background: #060f1a;
+      border-top: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 6px 8px calc(7px + env(safe-area-inset-bottom, 0px));
+      z-index: 9;
+    }
+    .tb-btn {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      background: linear-gradient(160deg, #164e7e, #0d3050);
+      border: 1px solid rgba(125, 211, 252, 0.4);
+      color: #e0f2fe;
+      border-radius: 10px;
+      font-size: 15px;
+      line-height: 1.15;
+      padding: 4px 1px 5px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .tb-btn span { font-size: 10px; font-weight: 900; white-space: nowrap; }
+    .tb-btn:active { transform: scale(0.93); }
+    .tb-btn.active { background: linear-gradient(160deg, #d97706, #b45309); border-color: #fde68a; color: #fff7ed; }
+    .tb-btn.tb-list { background: linear-gradient(160deg, #334155, #1e293b); border-color: rgba(251, 191, 36, 0.55); color: #fde047; }
+
+    /* ==================== 編成圖形介面（球場鑽石圖） ==================== */
+    .lu-viewbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #0b1c30; border: 1px solid #1e293b; border-radius: 10px;
+      padding: 7px 9px; margin-bottom: 8px; font-size: 12px;
+    }
+    .lu-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      font-size: 11px; color: #cbd5e1; font-weight: 800;
+    }
+    .lu-topbar b { color: #fbbf24; }
+    .lu-ctrls { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .lu-mbtn {
+      background: #1e293b; color: #e2e8f0; border: 1px solid #475569;
+      font-size: 11.5px; font-weight: 900; padding: 6px 10px; border-radius: 9px; cursor: pointer;
+    }
+    .lu-mbtn.on { background: #0284c7; border-color: #7dd3fc; color: #fff; }
+    .lu-mbtn.gold { background: #92400e; border-color: #fbbf24; color: #fde047; }
+    .lu-hint {
+      font-size: 10.5px; color: #bae6fd; background: #0a1a2c; border: 1px solid #164e63;
+      border-radius: 8px; padding: 6px 8px; line-height: 1.5;
+    }
+    .lu-field-wrap { background: #14532d; border-radius: 12px; overflow: hidden; border: 1px solid #166534; }
+    .lu-field-wrap svg { width: 100%; height: auto; display: block; }
+    .lu-card.sel rect:first-of-type { filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.9)); }
+    .lu-segbar { display: flex; gap: 5px; }
+    .lu-segbtn {
+      flex: 1; background: #1e293b; color: #e2e8f0; border: 1px solid #475569;
+      font-size: 11.5px; font-weight: 900; padding: 6px 4px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+    }
+    .lu-segbtn.on { background: #065f46; border-color: #34d399; color: #ecfdf5; }
+    .lu-list { display: flex; flex-direction: column; gap: 4px; max-height: 252px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .lu-row {
+      display: flex; align-items: center; gap: 6px; background: #081220; border: 1px solid #1e293b;
+      border-radius: 9px; padding: 6px 8px; cursor: pointer; font-size: 11.5px;
+    }
+    .lu-row.sel { border-color: #fbbf24; background: #2a2110; box-shadow: 0 0 0 1px #fbbf24 inset; }
+    .lu-pos { background: #1e293b; color: #fbbf24; font-weight: 900; font-size: 10px; padding: 2px 5px; border-radius: 5px; min-width: 27px; text-align: center; flex-shrink: 0; }
+    .lu-name { font-weight: 800; color: #fff; white-space: nowrap; }
+    .lu-stat { color: #94a3b8; font-size: 10.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lu-tag { font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 4px; margin-left: 3px; white-space: nowrap; }
+    .lu-pcard { padding: 3px 6px; border-radius: 6px; background: #1e293b; flex-shrink: 0; }
 
     /* News Ticker & 52-Week Stage Bar */
     .ticker-bar {
@@ -193,16 +329,45 @@
       flex-shrink: 0;
     }
 
-    /* Lower Half: 12-Grid Action Pad (3x4) */
+    /* 功能列表保底選單 (bottom sheet overlay, toggled by .open) */
     .grid-section {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: 9%;
+      z-index: 30;
+      background: #060d17;
+      border-top: 2px solid #fbbf24;
+      border-radius: 18px 18px 0 0;
+      box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+      transform: translateY(106%);
+      transition: transform 0.25s ease;
+      visibility: hidden;
+    }
+    .grid-section.open { transform: translateY(0); visibility: visible; }
+    .grid-head {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 1px 2px 9px;
+    }
+    .grid-head-title { font-size: 13.5px; font-weight: 900; color: #fde047; }
+    .grid-tiles {
       flex: 1 1 auto;
       min-height: 0;
-      padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
-      background: #060d17;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      grid-template-rows: repeat(4, 1fr);
+      grid-auto-rows: minmax(76px, auto);
       gap: 7px;
+      align-content: start;
     }
     .grid-tile {
       position: relative;
@@ -619,7 +784,14 @@
       </div>
     </header>
 
-    <!-- Upper Half: Enlarged Interactive Stadium & Facilities Blueprint Map -->
+    <!-- NEXT Banner: 下一場／下一個行程 -->
+    <div class="next-bar" id="next-bar" data-mod="schedule" role="button" aria-label="下一個行程">
+      <span class="next-tag">NEXT</span>
+      <span class="next-txt" id="ui-next">⚾ 載入中…</span>
+      <span class="next-arrow">›</span>
+    </div>
+
+    <!-- Upper Half: Isometric Club Town Map -->
     <section class="map-section" id="map-section">
       <svg viewBox="0 0 420 265" preserveAspectRatio="xMidYMid meet">
         <rect width="420" height="265" fill="#081626"/>
@@ -629,11 +801,21 @@
 
     <!-- News Ticker & 52-Week Stage Bar -->
     <div class="ticker-bar">
-      <div class="ticker-msg" id="ui-ticker">📢 歡迎來到港都海鷗球團！點擊上方球場設施或下方 12 宮格開始經營。</div>
+      <div class="ticker-msg" id="ui-ticker">📢 歡迎來到港都海鷗球團！點擊城鎮建築或下方功能列表開始經營。</div>
       <span class="stage-pill" id="ui-stage-pill">春訓期 W1/52</span>
     </div>
 
-    <!-- Lower Half: Thumb-Friendly 3x4 (12-Grid) Action Pad -->
+    <!-- Bottom Category Toolbar -->
+    <nav class="town-toolbar" id="town-toolbar" aria-label="功能分類">
+      <button type="button" class="tb-btn" data-cat="match">⚾<span>比賽</span></button>
+      <button type="button" class="tb-btn" data-cat="players">👥<span>球員</span></button>
+      <button type="button" class="tb-btn" data-cat="facility">🏗️<span>設施</span></button>
+      <button type="button" class="tb-btn" data-cat="biz">💼<span>經營</span></button>
+      <button type="button" class="tb-btn" data-cat="records">🏆<span>紀錄</span></button>
+      <button type="button" class="tb-btn tb-list" id="btn-list-menu">📋<span>功能列表</span></button>
+    </nav>
+
+    <!-- 功能列表保底選單（全部功能入口） -->
     <section class="grid-section" id="grid-12-section"></section>
 
     <!-- Bottom-Sheet Modal Window for All 12 Modules -->
@@ -1380,7 +1562,7 @@
             trainingExp: 0,
             ledger: []
           },
-          ticker: "🌸 第 1 季春訓集訓營開訓！點擊上方球場設施或下方 12 宮格開始經營。",
+          ticker: "🌸 第 1 季春訓集訓營開訓！點擊城鎮建築或下方功能列表開始經營。",
           newsLogs: ["🌸 第 1 季春訓集訓營正式開訓！第 1～4 週集訓成功率 +20%。"]
         };
       }
@@ -1668,7 +1850,219 @@
           overall: Math.round((batting * 0.5 + defense * 0.25 + spScore * 0.25) * 10) / 10
         };
       }
+      // ==================== 編成圖形介面（球場圖＋名單點選） ====================
+      let lineupView = "field";   // "field" 圖形 | "list" 列表（原介面）
+      let lineupMode = "defense"; // "defense" 守備編成 | "batting" 打擊順序
+      let lineupSeg = "bench";    // "bench" 一軍板凳 | "farm" 二軍 | "pitchers" 投手群
+      let lineupSel = null;       // {kind:"field",idx} | {kind:"sp"} | {kind:"list",pid}
+      const LU_POS_XY = { LF: [50, 62], CF: [200, 42], RF: [350, 62], SS: [130, 112], "2B": [270, 112], "3B": [58, 168], "1B": [342, 168], C: [200, 262], DH: [50, 262] };
+
+      function luRosterById() {
+        const m = {};
+        state.teams.SEAGULLS.roster.forEach(p => { m[p.id] = p; });
+        return m;
+      }
+      function luPromoteIfNeeded(p) {
+        if (p.squad !== "FARM") return true;
+        const firstN = state.teams.SEAGULLS.roster.filter(x => x.squad === "FIRST").length;
+        if (firstN >= 28) { showToast("⚠️ 一軍已滿 28 人！"); return false; }
+        p.squad = "FIRST";
+        return true;
+      }
+      function luReplaceStarter(idx, p) {
+        const lu = ensureLineup();
+        if (!lu || !lu.battingOrder[idx]) return;
+        if (p.isPitcher) { showToast("⚠️ 投手不能擔任野手守位，請點投手丘更換先發投手。"); return; }
+        if (lu.battingOrder[idx].playerId === p.id) { lineupSel = null; renderAll(); return; }
+        if (!luPromoteIfNeeded(p)) return;
+        lu.battingOrder[idx].playerId = p.id;
+        lu.mode = "manual";
+        lineupSel = null;
+        renderAll();
+        showToast(`⚾ ${p.name} 進入先發（${lu.battingOrder[idx].position}）`);
+      }
+      function luSetStartingPitcher(p) {
+        const lu = ensureLineup();
+        if (!lu) return;
+        if (!p.isPitcher) { showToast("⚠️ 先發投手只能從投手中選擇。"); return; }
+        if (!luPromoteIfNeeded(p)) return;
+        lu.startingPitcherId = p.id;
+        lu.mode = "manual";
+        lineupSel = null;
+        renderAll();
+        showToast(`🎯 先發投手改為 ${p.name}`);
+      }
+
       function renderLineupCard() {
+        if (lineupView === "list") {
+          return `
+            <div class="lu-viewbar">
+              <span style="font-weight:900;color:#7dd3fc;">📋 列表編成（原介面）</span>
+              <button type="button" class="btn-action btn-sm btn-gold" data-lu-view="field">🖼️ 切換圖形編成</button>
+            </div>
+            ${renderLineupListCard()}`;
+        }
+        return renderLineupFieldCard();
+      }
+
+      function renderLineupFieldCard() {
+        const lu = ensureLineup();
+        const me = state.teams.SEAGULLS;
+        const byId = luRosterById();
+        const ratings = getLineupRatings();
+        const firstN = me.roster.filter(p => p.squad === "FIRST").length;
+        const farmN = me.roster.filter(p => p.squad === "FARM").length;
+        const forN = me.roster.filter(p => p.isForeign).length;
+        const inOrderIds = new Set(lu.battingOrder.map(e => e.playerId));
+
+        const cardFor = (e, idx) => {
+          const p = byId[e.playerId];
+          if (!p) return "";
+          const xy = LU_POS_XY[e.position] || [200, 150];
+          const x = xy[0], y = xy[1];
+          const sel = lineupSel && lineupSel.kind === "field" && lineupSel.idx === idx;
+          const nonNative = e.position !== "DH" && p.pos !== e.position;
+          const inj = (p.injured || p.isInjured) ? " 🩹" : "";
+          const inner = lineupMode === "batting" ? `
+              <circle cx="${x - 29}" cy="${y}" r="10.5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.4"/>
+              <text x="${x - 29}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="900" fill="#451a03">${idx + 1}</text>
+              <text x="${x + 5}" y="${y - 2}" text-anchor="middle" font-size="11" font-weight="900" fill="#ffffff">${esc(p.name)}${inj}</text>
+              <text x="${x + 5}" y="${y + 11}" text-anchor="middle" font-size="8.5" fill="#bae6fd">${e.position}・打${p.contact} 力${p.power}</text>`
+            : `
+              <text x="${x}" y="${y - 3}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#ffffff">${esc(p.name)}${inj}</text>
+              <text x="${x}" y="${y + 10}" text-anchor="middle" font-size="8.5" fill="#bae6fd">${e.position}・打${p.contact} 力${p.power} 守${p.fielding}</text>
+              ${nonNative ? `<text x="${x + 31}" y="${y - 6}" font-size="10">⚠️</text>` : ""}`;
+          return `
+            <g class="lu-card${sel ? " sel" : ""}" data-lu-card="${idx}" style="cursor:pointer;">
+              <rect x="${x - 41}" y="${y - 18}" width="82" height="36" rx="8" fill="#0b1c30" stroke="${sel ? "#fbbf24" : "rgba(255,255,255,0.45)"}" stroke-width="${sel ? 2.6 : 1.1}"/>
+              ${inner}
+            </g>`;
+        };
+        const emptyFor = (pos) => {
+          const xy = LU_POS_XY[pos]; const x = xy[0], y = xy[1];
+          return `
+            <g opacity="0.6">
+              <rect x="${x - 41}" y="${y - 18}" width="82" height="36" rx="8" fill="rgba(2,24,12,0.4)" stroke="#ffffff" stroke-width="1" stroke-dasharray="4 3"/>
+              <text x="${x}" y="${y + 3}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#dcfce7">${pos}（空缺）</text>
+            </g>`;
+        };
+        const presentPos = new Set(lu.battingOrder.map(e => e.position));
+        const emptySlots = LINEUP_POSITIONS.filter(pos => !presentPos.has(pos)).map(emptyFor).join("");
+
+        const sp = byId[lu.startingPitcherId];
+        const spSel = lineupSel && lineupSel.kind === "sp";
+        const spCard = `
+          <g class="lu-card${spSel ? " sel" : ""}" data-lu-sp="1" style="cursor:pointer;">
+            <rect x="155" y="174" width="90" height="36" rx="8" fill="#0b1c30" stroke="${spSel ? "#fbbf24" : "rgba(125,211,252,0.7)"}" stroke-width="${spSel ? 2.6 : 1.3}"/>
+            ${sp ? `
+              <text x="200" y="189" text-anchor="middle" font-size="11.5" font-weight="900" fill="#ffffff">${esc(sp.name)}${(sp.injured || sp.isInjured) ? " 🩹" : ""}</text>
+              <text x="200" y="202" text-anchor="middle" font-size="8.5" fill="#fde047">先發投手・速${sp.maxSpeed} 控${sp.control} 體${sp.stamina}</text>`
+            : `<text x="200" y="196" text-anchor="middle" font-size="10" font-weight="900" fill="#fda4af">⚠️ 無先發投手</text>`}
+          </g>`;
+
+        // ---- 名單區 ----
+        const sortF = (a, b) => lineupBattingScore(b) - lineupBattingScore(a);
+        const sortP = (a, b) => lineupPitcherScore(b) - lineupPitcherScore(a);
+        const benchF = me.roster.filter(p => p.squad === "FIRST" && !p.isPitcher && !p.isOB && !inOrderIds.has(p.id)).sort(sortF);
+        const benchP = me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB && p.id !== lu.startingPitcherId).sort(sortP);
+        const farmF = me.roster.filter(p => p.squad === "FARM" && !p.isPitcher && !p.isOB).sort(sortF);
+        const farmP = me.roster.filter(p => p.squad === "FARM" && p.isPitcher && !p.isOB).sort(sortP);
+        const allP = [...me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB).sort(sortP),
+                      ...me.roster.filter(p => p.squad === "FARM" && p.isPitcher && !p.isOB).sort(sortP)];
+        const segLists = {
+          bench: [...benchF, ...benchP],
+          farm: [...farmF, ...farmP],
+          pitchers: allP
+        };
+        const segCounts = { bench: segLists.bench.length, farm: segLists.farm.length, pitchers: segLists.pitchers.length };
+        const rowFor = (p) => {
+          const sel = lineupSel && lineupSel.kind === "list" && lineupSel.pid === p.id;
+          const stat = p.isPitcher ? `速${p.maxSpeed} 控${p.control} 體${p.stamina}` : `打${p.contact} 力${p.power} 守${p.fielding} 走${p.speed}`;
+          const tags = [
+            p.id === lu.startingPitcherId ? `<span class="lu-tag" style="background:#92400e;color:#fde047;">先發投手</span>` : "",
+            inOrderIds.has(p.id) ? `<span class="lu-tag" style="background:#065f46;color:#a7f3d0;">先發</span>` : "",
+            p.isForeign ? `<span class="lu-tag" style="background:#7e22ce;color:#fff;">洋將</span>` : "",
+            lineupSeg === "pitchers" ? `<span class="lu-tag" style="background:#334155;color:#e2e8f0;">${p.squad === "FIRST" ? "一軍" : "二軍"}</span>` : "",
+            (p.injured || p.isInjured) ? `<span class="lu-tag" style="background:#7f1d1d;color:#fecaca;">傷兵</span>` : ""
+          ].join("");
+          return `
+            <div class="lu-row${sel ? " sel" : ""}" data-lu-list="${p.id}">
+              <span class="lu-pos">${p.pos}</span>
+              <span class="lu-name">${esc(p.name)}${tags}</span>
+              <span class="lu-stat">${p.age}歲・${stat}</span>
+              <span class="lu-pcard" data-pcard="${p.id}" title="查看能力與成績">📊</span>
+            </div>`;
+        };
+        const rows = segLists[lineupSeg].map(rowFor).join("") ||
+          `<div style="color:#94a3b8;font-size:11px;padding:10px;text-align:center;">（此區目前沒有球員）</div>`;
+
+        let hint;
+        if (!lineupSel) {
+          hint = lineupMode === "defense"
+            ? "💡 點場上卡片選取 → 再點另一張卡<b>交換守位</b>；或先點下方名單球員 → 再點場上卡片<b>替換先發</b>（二軍會自動升一軍）。"
+            : "💡 打順模式：點兩張場上卡片<b>交換棒次</b>；或先點名單球員 → 再點場上卡片替換先發。名單中點兩位不同軍球員可<b>互換一二軍</b>。";
+        } else if (lineupSel.kind === "field") {
+          const e = lu.battingOrder[lineupSel.idx];
+          const p = e && byId[e.playerId];
+          hint = `🎯 已選取 <b>${p ? esc(p.name) : ""}（${e ? e.position : ""}）</b>：點另一張場上卡片${lineupMode === "defense" ? "交換守位" : "交換棒次"}，或點名單球員替換他。`;
+        } else if (lineupSel.kind === "sp") {
+          hint = "🎯 已選取 <b>先發投手</b>：點「投手群」名單中的投手更換先發。";
+        } else {
+          const p = byId[lineupSel.pid];
+          hint = `🎯 已選取 <b>${p ? esc(p.name) : ""}（${p ? (p.squad === "FIRST" ? "一軍" : "二軍") : ""}）</b>：點場上卡片替換先發／點投手丘換先發投手／點另一位名單球員互換一二軍。`;
+        }
+
+        return `
+          <div class="card-box" style="border-color:#0284c7;">
+            <div class="lu-topbar">
+              <span>一軍 <b>${firstN}/28</b>・二軍 <b>${farmN}/32</b>・總編制 <b>${me.roster.length}/60</b>・洋將 <b>${forN}/4</b></span>
+              <span>打擊 <b>${ratings.batting}</b>・守備 <b>${ratings.defense}</b>・綜合 <b>${ratings.overall}</b></span>
+            </div>
+            <div class="lu-ctrls">
+              <button type="button" class="lu-mbtn ${lineupMode === "defense" ? "on" : ""}" data-lu-mode="defense">🛡️ 守備編成</button>
+              <button type="button" class="lu-mbtn ${lineupMode === "batting" ? "on" : ""}" data-lu-mode="batting">🔢 打擊順序</button>
+              <button type="button" class="lu-mbtn" id="btn-lineup-auto-defense" style="background:#065f46;color:#ecfdf5;border-color:#34d399;">🛡️ 守備優先自動</button>
+              <button type="button" class="lu-mbtn gold" id="btn-lineup-auto-batting">🔥 打擊優先自動</button>
+              <button type="button" class="lu-mbtn" data-lu-view="list">📋 列表</button>
+            </div>
+            <div class="lu-hint">${hint}</div>
+            <div class="lu-field-wrap">
+              <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" aria-label="先發守備編成圖">
+                <defs>
+                  <linearGradient id="luGrass" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#63d471"/>
+                    <stop offset="100%" stop-color="#2f9e44"/>
+                  </linearGradient>
+                </defs>
+                <rect width="400" height="300" fill="url(#luGrass)"/>
+                <path d="M 18 128 A 205 118 0 0 1 382 128" fill="none" stroke="#14532d" stroke-width="9"/>
+                <path d="M 18 128 A 205 118 0 0 1 382 128" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="10 8" opacity="0.65"/>
+                <line x1="200" y1="240" x2="22" y2="122" stroke="#ffffff" stroke-width="2"/>
+                <line x1="200" y1="240" x2="378" y2="122" stroke="#ffffff" stroke-width="2"/>
+                <polygon points="200,242 270,172 200,102 130,172" fill="#e8a04c"/>
+                <polygon points="200,228 254,172 200,118 146,172" fill="#43b95c"/>
+                <circle cx="200" cy="192" r="11" fill="#e8a04c"/>
+                <circle cx="200" cy="240" r="8" fill="#e8a04c"/>
+                <rect x="-4.5" y="-4.5" width="9" height="9" transform="translate(270,172) rotate(45)" fill="#ffffff"/>
+                <rect x="-4.5" y="-4.5" width="9" height="9" transform="translate(200,102) rotate(45)" fill="#ffffff"/>
+                <rect x="-4.5" y="-4.5" width="9" height="9" transform="translate(130,172) rotate(45)" fill="#ffffff"/>
+                <polygon points="200,234 206,240 204,246 196,246 194,240" fill="#ffffff"/>
+                ${emptySlots}
+                ${lu.battingOrder.map(cardFor).join("")}
+                ${spCard}
+              </svg>
+            </div>
+            ${lu.battingOrder.length < 9 ? `<div style="font-size:10.5px;color:#fda4af;font-weight:800;">⚠️ 一軍野手不足 9 人，目前打序 ${lu.battingOrder.length} 人，請升上一軍野手補齊。</div>` : ""}
+            <div class="lu-segbar">
+              <button type="button" class="lu-segbtn ${lineupSeg === "bench" ? "on" : ""}" data-lu-seg="bench">一軍板凳 (${segCounts.bench})</button>
+              <button type="button" class="lu-segbtn ${lineupSeg === "farm" ? "on" : ""}" data-lu-seg="farm">二軍 (${segCounts.farm})</button>
+              <button type="button" class="lu-segbtn ${lineupSeg === "pitchers" ? "on" : ""}" data-lu-seg="pitchers">投手群 (${segCounts.pitchers})</button>
+            </div>
+            <div class="lu-list">${rows}</div>
+          </div>`;
+      }
+
+      function renderLineupListCard() {
         const lu = ensureLineup();
         const me = state.teams.SEAGULLS;
         const byId = {}; me.roster.forEach(p => { byId[p.id] = p; });
@@ -2750,6 +3144,35 @@
         }
       }
 
+      // ==================== 主畫面：等角球團城鎮地圖 ====================
+      const TOWN_CATS = {
+        match: ["schedule"],
+        players: ["roster", "foreign", "fa", "trade", "draft"],
+        facility: ["facilities", "training"],
+        biz: ["finance", "cheer"],
+        records: ["ob", "system"]
+      };
+      let townCat = "";
+      // 建築待辦標記條件（與 12 宮格 badge 同一組判斷，沒有待辦就不顯示）
+      function getTownPins() {
+        const me = state.teams.SEAGULLS;
+        const st = getWeekStage(state.week).code;
+        const pins = {};
+        if (st === "REGULAR") pins.schedule = { text: "可出賽", cls: "ok" };
+        if (st === "PLAYOFFS") pins.schedule = { text: "季後賽", cls: "hot" };
+        if (st === "SPRING" && state.week <= 4) pins.training = { text: "春訓開放", cls: "ok" };
+        if (st === "DRAFT") pins.draft = { text: "指名中", cls: "hot" };
+        if (state.pendingTrades.length > 0) pins.trade = { text: "待回覆", cls: "" };
+        if (state.releasedFA.length > 0) pins.fa = { text: "可簽", cls: "ok" };
+        if (st === "OFFSEASON") {
+          ensureOffseasonNegotiationCycle();
+          const decs = state.offseasonNegotiations.decisions;
+          const n = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
+          if (n > 0) pins.roster = { text: `談約${n}`, cls: "" };
+        }
+        return pins;
+      }
+
       function renderStadiumMap() {
         const container = document.getElementById("map-section");
         if (!container) return;
@@ -2757,101 +3180,163 @@
           const fac = state.facilities;
           const ch = getCheerStats();
           const mult = getRevenueMults();
+          const me = state.teams.SEAGULLS;
+          const foreignCnt = me.roster.filter(p => p.isForeign).length;
+          const stCode = getWeekStage(state.week).code;
+          const pins = getTownPins();
+
+          // 觀眾點（沿用既有票房連動邏輯，配合新球場座標）
           const dots = Math.min(34, Math.round(12 + (mult.ticketPct - 100) * 0.25));
           let crowdSvg = "";
           for (let i = 0; i < dots; i++) {
-            const rad = (-152 + (i / Math.max(1, dots - 1)) * 124) * (Math.PI / 180);
-            const cx = 210 + Math.cos(rad) * 56;
-            const cy = 128 + Math.sin(rad) * 48;
+            const rad = (-158 + (i / Math.max(1, dots - 1)) * 136) * (Math.PI / 180);
+            const cx = 210 + Math.cos(rad) * 70;
+            const cy = 156 + Math.sin(rad) * 42;
             const col = i % 3 === 0 ? "#38bdf8" : i % 3 === 1 ? "#fbbf24" : "#f43f5e";
-            crowdSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.3" fill="${col}"/>`;
+            crowdSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.4" fill="${col}"/>`;
           }
 
+          // 等角小建築：三面盒體＋圖示＋名牌（名牌 g.bplate 供量測）
+          const bld = (b) => {
+            const pin = pins[b.mod];
+            const pinW = pin ? 14 + pin.text.length * 9 : 0;
+            const pinFill = pin && pin.cls === "hot" ? "#f43f5e" : pin && pin.cls === "ok" ? "#10b981" : "#f59e0b";
+            const pinCx = pin ? (b.pinSide === "left" ? b.x - b.pw / 2 + pinW / 2 - 3 : b.x + b.pw / 2 - pinW / 2 + 3) : 0;
+            return `
+            <g class="facility-node" data-mod="${b.mod}">
+              <ellipse cx="${b.x}" cy="${b.y + 13}" rx="21" ry="5.5" fill="rgba(20,60,20,0.30)"/>
+              <polygon points="${b.x},${b.y - 27} ${b.x + 18},${b.y - 17} ${b.x},${b.y - 7} ${b.x - 18},${b.y - 17}" fill="${b.c[0]}" stroke="rgba(255,255,255,0.55)" stroke-width="0.8"/>
+              <polygon points="${b.x - 18},${b.y - 17} ${b.x},${b.y - 7} ${b.x},${b.y + 11} ${b.x - 18},${b.y + 1}" fill="${b.c[1]}"/>
+              <polygon points="${b.x + 18},${b.y - 17} ${b.x},${b.y - 7} ${b.x},${b.y + 11} ${b.x + 18},${b.y + 1}" fill="${b.c[2]}"/>
+              <text x="${b.x}" y="${b.y + 3}" text-anchor="middle" font-size="14">${b.icon}</text>
+              ${pin ? `<g class="bld-pin"><rect x="${pinCx - pinW / 2}" y="${b.y + 7}" width="${pinW}" height="16" rx="8" fill="${pinFill}" stroke="#ffffff" stroke-width="1.2"/><text x="${pinCx}" y="${b.y + 18.4}" text-anchor="middle" font-size="9" font-weight="900" fill="#ffffff">${pin.text}</text></g>` : ""}
+              <g class="bplate">
+                <rect x="${b.x - b.pw / 2}" y="${b.y + 15}" width="${b.pw}" height="26" rx="7" fill="rgba(4,22,38,0.90)" stroke="${b.c[2]}" stroke-width="1.3"/>
+                <text x="${b.x}" y="${b.y + 27}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="900">${b.name}</text>
+                <text x="${b.x}" y="${b.y + 38}" text-anchor="middle" fill="#bae6fd" font-size="8">${b.sub}</text>
+              </g>
+            </g>`;
+          };
+
+          const buildings = [
+            { mod: "facilities", name: "建設公司", icon: "🏗️", x: 54,  y: 70,  pw: 78, pinDx: 16, pinDy: -38, c: ["#fdba74", "#fb923c", "#f97316"], sub: "設施升級" },
+            { mod: "draft",      name: "球探部",   icon: "🔭", x: 142, y: 56,  pw: 80, pinDx: 16, pinDy: -38, c: ["#c4b5fd", "#a78bfa", "#8b5cf6"], sub: `Lv.${fac.scouting || 1}・U18 ${state.u18Pool.length}人` },
+            { mod: "cheer",      name: "應援舞台", icon: "💃", x: 280, y: 56,  pw: 78, pinDx: 16, pinDy: -38, c: ["#f9a8d4", "#f472b6", "#ec4899"], sub: `Lv.${fac.cheerStage || 1}・人氣 ${ch.avgPop}` },
+            { mod: "ob",         name: "榮耀紀念館", icon: "🏆", x: 368, y: 70, pw: 84, pinDx: -16, pinDy: -38, c: ["#fde68a", "#facc15", "#eab308"], sub: `${state.obLegends.length} 位傳奇` },
+            { mod: "training",   name: "訓練中心", icon: "🏋️", x: 46,  y: 144, pw: 78, pinDx: 16, pinDy: -38, c: ["#6ee7b7", "#34d399", "#10b981"], sub: `Lv.${fac.training || 1}・春訓/特訓` },
+            { mod: "trade",      name: "交易中心", icon: "🤝", x: 376, y: 144, pw: 78, pinSide: "left", pinDx: -16, pinDy: -38, c: ["#fcd34d", "#fbbf24", "#f59e0b"], sub: stCode === "REGULAR" && state.regularGames < 100 ? `大限前 ${100 - state.regularGames} 場` : "球員交易" },
+            { mod: "roster",     name: "球員宿舍", icon: "🏠", x: 60,  y: 228, pw: 78, pinSide: "left", pinDx: 20, pinDy: -35, c: ["#93c5fd", "#60a5fa", "#3b82f6"], sub: `Lv.${fac.medical || 1}・編制 ${me.roster.length}/60` },
+            { mod: "foreign",    name: "洋將公寓", icon: "🌎", x: 362, y: 228, pw: 78, pinDx: -16, pinDy: -38, c: ["#5eead4", "#2dd4bf", "#14b8a6"], sub: `登錄 ${foreignCnt}/4 人` },
+            { mod: "fa",         name: "自由市場", icon: "🆓", x: 126, y: 268, pw: 78, pinDx: -18, pinDy: -38, c: ["#bef264", "#a3e635", "#84cc16"], sub: `釋出池 ${state.releasedFA.length} 人` },
+            { mod: "finance",    name: "財務中心", icon: "💰", x: 210, y: 276, pw: 78, pinDx: 16, pinDy: -38, c: ["#67e8f9", "#22d3ee", "#06b6d4"], sub: "收支明細" },
+            { mod: "system",     name: "球團辦公室", icon: "💾", x: 294, y: 268, pw: 84, pinDx: 16, pinDy: -38, c: ["#a5b4fc", "#818cf8", "#6366f1"], sub: `第${Math.min(20, state.season)} 季存檔` }
+          ];
+
+          const stadPin = pins.schedule;
+          const stadPinW = stadPin ? 14 + stadPin.text.length * 9 : 0;
+
           container.innerHTML = `
-            <svg viewBox="0 0 420 265" preserveAspectRatio="xMidYMid meet">
+            <div class="town-hud">
+              <span class="town-chip">📅 第<b>${Math.min(20, state.season)}</b>季 W<b>${state.week}</b></span>
+              <span class="town-chip">👥 人氣 <b>${ch.avgPop}</b></span>
+              <span class="town-chip">⭐ 聲望 <b>${state.reputation}</b></span>
+              <span class="town-chip">🔥 連勝 <b>${state.winStreak}</b></span>
+              <span class="town-chip">🏆 冠軍 <b>${state.championships}</b></span>
+            </div>
+            <div class="town-svg-wrap">
+            <svg viewBox="0 0 420 322" preserveAspectRatio="xMidYMid meet" aria-label="球團城鎮地圖">
               <defs>
-                <pattern id="bpGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-                  <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(56,189,248,0.12)" stroke-width="0.8"/>
+                <pattern id="townGrid" width="42" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(0)">
+                  <path d="M 21 0 L 42 12 L 21 24 L 0 12 Z" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
                 </pattern>
-                <radialGradient id="grassGrad" cx="50%" cy="62%" r="58%">
-                  <stop offset="0%" stop-color="#15803d"/>
-                  <stop offset="78%" stop-color="#166534"/>
-                  <stop offset="100%" stop-color="#052e16"/>
+                <radialGradient id="fieldGrad" cx="50%" cy="60%" r="60%">
+                  <stop offset="0%" stop-color="#4ade80"/>
+                  <stop offset="80%" stop-color="#22c55e"/>
+                  <stop offset="100%" stop-color="#16a34a"/>
                 </radialGradient>
               </defs>
-              <rect width="420" height="265" fill="url(#bpGrid)"/>
-
-              <g stroke="rgba(56,189,248,0.38)" stroke-width="2" stroke-dasharray="4 3" fill="none">
-                <line x1="126" y1="42" x2="165" y2="92"/>
-                <line x1="294" y1="42" x2="255" y2="92"/>
-                <line x1="138" y1="128" x2="152" y2="128"/>
-                <line x1="282" y1="128" x2="268" y2="128"/>
-                <line x1="126" y1="216" x2="168" y2="168"/>
-                <line x1="210" y1="206" x2="210" y2="182"/>
-                <line x1="294" y1="216" x2="252" y2="168"/>
+              <polygon points="210,10 414,160 210,312 6,160" fill="#9ed07f"/>
+              <polygon points="210,10 414,160 210,312 6,160" fill="url(#townGrid)"/>
+              <ellipse cx="210" cy="158" rx="112" ry="70" fill="none" stroke="#d7e3ee" stroke-width="11"/>
+              <ellipse cx="210" cy="158" rx="112" ry="70" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="7 7"/>
+              <line x1="118" y1="212" x2="58" y2="262" stroke="#d7e3ee" stroke-width="10"/>
+              <line x1="302" y1="212" x2="362" y2="262" stroke="#d7e3ee" stroke-width="10"/>
+              <g fill="#2f9e44">
+                <circle cx="16" cy="104" r="7"/><circle cx="24" cy="96" r="5.5"/><circle cx="406" cy="104" r="7"/><circle cx="398" cy="96" r="5.5"/>
+                <circle cx="14" cy="238" r="6"/><circle cx="408" cy="238" r="6"/><circle cx="196" cy="20" r="5.5"/><circle cx="330" cy="300" r="6"/>
               </g>
 
-              <!-- Centerpiece: Harbor Dome Stadium -->
-              <g class="facility-node" data-mod="facilities">
-                <ellipse cx="210" cy="128" rx="64" ry="56" fill="#0f172a" stroke="#38bdf8" stroke-width="2.4"/>
-                <ellipse cx="210" cy="128" rx="56" ry="49" fill="none" stroke="rgba(251,191,36,0.5)" stroke-width="1.2"/>
-                <path d="M 162 118 A 52 46 0 0 1 258 118 L 210 162 Z" fill="url(#grassGrad)" stroke="#4ade80" stroke-width="1.3"/>
-                <polygon points="210,126 228,142 210,158 192,142" fill="#b45309" stroke="#fcd34d" stroke-width="1.2"/>
-                <circle cx="210" cy="142" r="3.6" fill="#d97706"/>
+              <!-- Centerpiece: 港都巨蛋 -->
+              <g class="facility-node" data-mod="schedule">
+                <ellipse cx="210" cy="160" rx="90" ry="56" fill="rgba(20,60,20,0.30)"/>
+                <ellipse cx="210" cy="156" rx="88" ry="54" fill="#475569" stroke="#e2e8f0" stroke-width="2"/>
+                <ellipse cx="210" cy="156" rx="78" ry="46" fill="#64748b"/>
                 ${crowdSvg}
-                <rect x="148" y="42" width="124" height="28" rx="8" fill="#071526" stroke="#38bdf8" stroke-width="1.8"/>
-                <text x="210" y="60" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="900">🏟️ 港都巨蛋 Lv.${fac.stadium}</text>
-                <rect x="147" y="177" width="126" height="22" rx="6" fill="#071526" stroke="rgba(251,191,36,0.65)" stroke-width="1.2"/>
-                <text x="210" y="191.5" text-anchor="middle" fill="#fde047" font-size="10.8" font-weight="800">票房 ${mult.ticketPct}% · 連勝 ${state.winStreak}</text>
+                <path d="M 152 148 A 62 38 0 0 1 268 148 L 210 186 Z" fill="url(#fieldGrad)" stroke="#bbf7d0" stroke-width="1.2"/>
+                <polygon points="210,152 226,166 210,180 194,166" fill="#e8a04c" stroke="#fde68a" stroke-width="1.1"/>
+                <circle cx="210" cy="166" r="3.4" fill="#c2410c"/>
+                <line x1="152" y1="118" x2="146" y2="100" stroke="#334155" stroke-width="2.4"/><rect x="136" y="92" width="20" height="9" rx="2" fill="#fef08a" stroke="#a16207" stroke-width="1"/>
+                <line x1="268" y1="118" x2="274" y2="100" stroke="#334155" stroke-width="2.4"/><rect x="264" y="92" width="20" height="9" rx="2" fill="#fef08a" stroke="#a16207" stroke-width="1"/>
+                ${stadPin ? `<g class="bld-pin"><rect x="${210 - stadPinW / 2}" y="80" width="${stadPinW}" height="16" rx="8" fill="${stadPin.cls === "hot" ? "#f43f5e" : "#10b981"}" stroke="#ffffff" stroke-width="1.2"/><text x="210" y="91.4" text-anchor="middle" font-size="9" font-weight="900" fill="#ffffff">${stadPin.text}</text></g>` : ""}
+                <g class="bplate">
+                  <rect x="162" y="216" width="96" height="26" rx="7" fill="rgba(4,22,38,0.90)" stroke="#38bdf8" stroke-width="1.3"/>
+                  <text x="210" y="228" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="900">🏟️ 港都巨蛋</text>
+                  <text x="210" y="239" text-anchor="middle" fill="#fde047" font-size="8">Lv.${fac.stadium}・票房 ${mult.ticketPct}%・連勝 ${state.winStreak}</text>
+                </g>
               </g>
 
-              <!-- 7 Surrounding Facility Blocks -->
-              <g class="facility-node" data-mod="training">
-                <rect x="6" y="10" width="136" height="48" rx="11" fill="#0f2538" stroke="#34d399" stroke-width="1.8"/>
-                <text x="74" y="30" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900">🏋️ 室內訓練基地</text>
-                <text x="74" y="48" text-anchor="middle" fill="#6ee7b7" font-size="11.5" font-weight="700">Lv.${fac.training || 1} · 春訓/特訓</text>
-              </g>
-
-              <g class="facility-node" data-mod="draft">
-                <rect x="278" y="10" width="136" height="48" rx="11" fill="#0f2538" stroke="#a78bfa" stroke-width="1.8"/>
-                <text x="346" y="30" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900">🔭 球探與U18中心</text>
-                <text x="346" y="48" text-anchor="middle" fill="#ddd6fe" font-size="11.5" font-weight="700">Lv.${fac.scouting || 1} · U18(${state.u18Pool.length}人)</text>
-              </g>
-
-              <g class="facility-node" data-mod="roster">
-                <rect x="6" y="104" width="136" height="48" rx="11" fill="#0f2538" stroke="#60a5fa" stroke-width="1.8"/>
-                <text x="74" y="124" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900">🏥 二軍與醫療館</text>
-                <text x="74" y="142" text-anchor="middle" fill="#bfdbfe" font-size="11.5" font-weight="700">Lv.${fac.medical || 1} · 編制${state.teams.SEAGULLS.roster.length}/60</text>
-              </g>
-
-              <g class="facility-node" data-mod="cheer">
-                <rect x="278" y="104" width="136" height="48" rx="11" fill="#0f2538" stroke="#f472b6" stroke-width="1.8"/>
-                <text x="346" y="124" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900">💃 啦啦隊應援舞台</text>
-                <text x="346" y="142" text-anchor="middle" fill="#fbcfe8" font-size="11.5" font-weight="700">Lv.${fac.cheerStage || 1} · 人氣${ch.avgPop} +${ch.ticketBonus}%</text>
-              </g>
-
-              <g class="facility-node" data-mod="trade">
-                <rect x="6" y="206" width="136" height="48" rx="11" fill="#0f2538" stroke="#fbbf24" stroke-width="1.8"/>
-                <text x="74" y="226" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900">🏢 總經理辦公室</text>
-                <text x="74" y="244" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="700">Lv.${fac.gmOffice || 1} · 交易/贊助</text>
-              </g>
-
-              <g class="facility-node" data-mod="ob">
-                <rect x="146" y="206" width="128" height="48" rx="11" fill="#0f2538" stroke="#fb923c" stroke-width="1.8"/>
-                <text x="210" y="226" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="900">🏆 榮耀 OB 殿堂</text>
-                <text x="210" y="244" text-anchor="middle" fill="#fed7aa" font-size="11" font-weight="700">Lv.${fac.obHall || 1} · 傳奇傳承</text>
-              </g>
-
-              <g class="facility-node" data-mod="finance">
-                <rect x="278" y="206" width="136" height="48" rx="11" fill="#0f2538" stroke="#22d3ee" stroke-width="1.8"/>
-                <text x="346" y="226" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900">🧢 旗艦商品售票</text>
-                <text x="346" y="244" text-anchor="middle" fill="#a5f3fc" font-size="11.5" font-weight="700">Lv.${fac.merchStore || 1} · 周邊${mult.merchPct}%</text>
-              </g>
+              ${buildings.map(bld).join("")}
             </svg>
+            </div>
           `;
+          if (townCat && TOWN_CATS[townCat]) {
+            container.querySelectorAll(".facility-node").forEach(n => {
+              if (TOWN_CATS[townCat].includes(n.getAttribute("data-mod"))) n.classList.add("hl");
+            });
+          }
         } catch (err) {
           console.error("renderStadiumMap error:", err);
-          container.innerHTML = `<div style="padding:16px;text-align:center;color:#38bdf8;font-weight:900;">🏟️ 港都巨蛋球場（點擊下方 12 宮格操作）</div>`;
+          container.innerHTML = `<div style="padding:16px;text-align:center;color:#0c4a6e;font-weight:900;">🏟️ 港都巨蛋球場（點擊下方功能列表操作）</div>`;
+        }
+      }
+
+      function getNextStepInfo() {
+        const st = getWeekStage(state.week);
+        const me = state.teams.SEAGULLS;
+        if (st.code === "REGULAR") {
+          const opps = TEAMS_CONFIG.filter(t => !t.isUser);
+          const opp = opps[state.regularGames % opps.length];
+          const isHome = state.regularGames % 2 === 0;
+          return { mod: "schedule", text: `⚾ 下一場（第 ${state.regularGames + 1}/130 場）：${isHome ? "主場迎戰" : "客場出戰"} ${opp.name}` };
+        }
+        if (st.code === "PLAYOFFS") {
+          const po = state.playoffs;
+          if (po && po.champ) return { mod: "schedule", text: `🏆 本季總冠軍：${state.teams[po.champ].name}${po.champ === "SEAGULLS" ? "——我們封王了！" : ""}` };
+          if (po && po.wcWin) return { mod: "schedule", text: `🏆 總冠軍賽：${state.teams[po.s1].name} vs ${state.teams[po.wcWin].name}（${po.ts1} : ${po.tsc}）` };
+          if (po) return { mod: "schedule", text: `🏆 季後挑戰賽：${state.teams[po.s2].name} vs ${state.teams[po.s3].name}（先搶 3 勝）` };
+          return { mod: "schedule", text: "🏆 季後賽即將開打" };
+        }
+        if (st.code === "DRAFT") return { mod: "draft", text: "🎓 選秀週：前往球探部進行新人指名" };
+        if (st.code === "OFFSEASON") {
+          ensureOffseasonNegotiationCycle();
+          const decs = state.offseasonNegotiations.decisions;
+          const n = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
+          return { mod: "roster", text: n > 0 ? `📋 休賽季：${n} 位球員待談約（球員宿舍）` : `📋 休賽季調整期：備戰第 ${Math.min(20, state.season + 1)} 季` };
+        }
+        if (state.week <= 4) return { mod: "training", text: `🌸 春訓集訓期（第 ${state.week}/5 週）：訓練中心集訓 +20%` };
+        return { mod: "schedule", text: "🌸 春訓收尾：下週例行賽正式開打！" };
+      }
+
+      function renderNextBanner() {
+        const bar = document.getElementById("next-bar");
+        const tEl = document.getElementById("ui-next");
+        if (!bar || !tEl) return;
+        try {
+          const info = getNextStepInfo();
+          tEl.textContent = info.text;
+          bar.setAttribute("data-mod", info.mod);
+        } catch (err) {
+          console.error("renderNextBanner error:", err);
         }
       }
 
@@ -2867,45 +3352,72 @@
         }
       }
 
+      function getModuleTiles() {
+        const me = state.teams.SEAGULLS;
+        const foreignCnt = me.roster.filter(p => p.isForeign).length;
+        const st = getWeekStage(state.week).code;
+        const springOpen = st === "SPRING" && state.week <= 4;
+        const tradeOpen = st === "REGULAR" && state.regularGames < 100;
+        const chStats = getCheerStats();
+        ensureOffseasonNegotiationCycle();
+        const pendingRenewCnt = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((state.offseasonNegotiations.decisions[p.id] || {}).status)).length;
+
+        return [
+          { mod: "schedule",   icon: "⚾", title: "賽程戰績", sub: `${state.regularGames}/130場`, badge: st === "PLAYOFFS" ? "季後賽" : "", bCls: "hot" },
+          { mod: "roster",     icon: "📋", title: "一二軍陣容", sub: `${me.roster.length}/60人`, badge: st === "OFFSEASON" && pendingRenewCnt > 0 ? `談約${pendingRenewCnt}` : "", bCls: "ok" },
+          { mod: "training",   icon: "🏋️", title: "春訓特訓", sub: springOpen ? "集訓+20%" : "季中特訓", badge: springOpen ? "開放" : "", bCls: "ok" },
+          { mod: "trade",      icon: "🤝", title: "球員交易", sub: tradeOpen ? `大限前${100 - state.regularGames}場` : "休市", badge: state.pendingTrades.length > 0 ? "待回覆" : "", bCls: "" },
+          { mod: "foreign",    icon: "🌎", title: "外籍洋將", sub: `登錄 ${foreignCnt}/4人`, badge: `池${state.openForeignIds.length}`, bCls: "" },
+          { mod: "draft",      icon: "🎓", title: "新人選秀", sub: `U18:${state.u18Pool.length} 池:${state.draftPool.length}`, badge: st === "DRAFT" ? "指名中" : "", bCls: "hot" },
+          { mod: "fa",         icon: "🆓", title: "自由市場", sub: `釋出池 ${state.releasedFA.length}人`, badge: state.releasedFA.length > 0 ? "可簽" : "", bCls: "ok" },
+          { mod: "cheer",      icon: "💃", title: "啦啦隊", sub: `10人・預備${state.cheerReservePool.length}`, badge: `人氣${chStats.avgPop}`, bCls: "" },
+          { mod: "finance",    icon: "💰", title: "財務收支", sub: `${state.funds.toLocaleString()}萬`, badge: "", bCls: "" },
+          { mod: "facilities", icon: "🏗️", title: "設施建設", sub: "球場與基地", badge: "", bCls: "" },
+          { mod: "ob",         icon: "🏆", title: "OB殿堂", sub: `${state.obLegends.length}位傳奇`, badge: "", bCls: "" },
+          { mod: "system",     icon: "💾", title: "存檔王朝", sub: `第${Math.min(20, state.season)}/20季`, badge: "", bCls: "" }
+        ];
+      }
+
       function render12Grid() {
         const grid = document.getElementById("grid-12-section");
         if (!grid) return;
         try {
-          const me = state.teams.SEAGULLS;
-          const foreignCnt = me.roster.filter(p => p.isForeign).length;
-          const st = getWeekStage(state.week).code;
-          const springOpen = st === "SPRING" && state.week <= 4;
-          const tradeOpen = st === "REGULAR" && state.regularGames < 100;
-          const chStats = getCheerStats();
-          ensureOffseasonNegotiationCycle();
-          const pendingRenewCnt = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((state.offseasonNegotiations.decisions[p.id] || {}).status)).length;
-
-          const tiles = [
-            { mod: "schedule",   icon: "⚾", title: "賽程戰績", sub: `${state.regularGames}/130場`, badge: st === "PLAYOFFS" ? "季後賽" : "", bCls: "hot" },
-            { mod: "roster",     icon: "📋", title: "一二軍陣容", sub: `${me.roster.length}/60人`, badge: st === "OFFSEASON" && pendingRenewCnt > 0 ? `談約${pendingRenewCnt}` : "", bCls: "ok" },
-            { mod: "training",   icon: "🏋️", title: "春訓特訓", sub: springOpen ? "集訓+20%" : "季中特訓", badge: springOpen ? "開放" : "", bCls: "ok" },
-            { mod: "trade",      icon: "🤝", title: "球員交易", sub: tradeOpen ? `大限前${100 - state.regularGames}場` : "休市", badge: state.pendingTrades.length > 0 ? "待回覆" : "", bCls: "" },
-            { mod: "foreign",    icon: "🌎", title: "外籍洋將", sub: `登錄 ${foreignCnt}/4人`, badge: `池${state.openForeignIds.length}`, bCls: "" },
-            { mod: "draft",      icon: "🎓", title: "新人選秀", sub: `U18:${state.u18Pool.length} 池:${state.draftPool.length}`, badge: st === "DRAFT" ? "指名中" : "", bCls: "hot" },
-            { mod: "fa",         icon: "🆓", title: "自由市場", sub: `釋出池 ${state.releasedFA.length}人`, badge: state.releasedFA.length > 0 ? "可簽" : "", bCls: "ok" },
-            { mod: "cheer",      icon: "💃", title: "啦啦隊", sub: `10人・預備${state.cheerReservePool.length}`, badge: `人氣${chStats.avgPop}`, bCls: "" },
-            { mod: "finance",    icon: "💰", title: "財務收支", sub: `${state.funds.toLocaleString()}萬`, badge: "", bCls: "" },
-            { mod: "facilities", icon: "🏗️", title: "設施建設", sub: "球場與基地", badge: "", bCls: "" },
-            { mod: "ob",         icon: "🏆", title: "OB殿堂", sub: `${state.obLegends.length}位傳奇`, badge: "", bCls: "" },
-            { mod: "system",     icon: "💾", title: "存檔王朝", sub: `第${Math.min(20, state.season)}/20季`, badge: "", bCls: "" }
-          ];
-
-          grid.innerHTML = tiles.map(t => `
-            <button type="button" class="grid-tile" data-mod="${t.mod}">
-              ${t.badge ? `<span class="tile-badge ${t.bCls}">${t.badge}</span>` : ""}
-              <span class="tile-icon">${t.icon}</span>
-              <span class="tile-title">${t.title}</span>
-              <span class="tile-sub">${t.sub}</span>
-            </button>
-          `).join("");
+          const tiles = getModuleTiles();
+          grid.innerHTML = `
+            <div class="grid-head">
+              <span class="grid-head-title">📋 功能列表（全部功能入口）</span>
+              <button type="button" class="btn-close-sheet" id="btn-list-close">✕ 關閉</button>
+            </div>
+            <div class="grid-tiles">
+              ${tiles.map(t => `
+                <button type="button" class="grid-tile" data-mod="${t.mod}">
+                  ${t.badge ? `<span class="tile-badge ${t.bCls}">${t.badge}</span>` : ""}
+                  <span class="tile-icon">${t.icon}</span>
+                  <span class="tile-title">${t.title}</span>
+                  <span class="tile-sub">${t.sub}</span>
+                </button>
+              `).join("")}
+            </div>
+          `;
         } catch (err) {
           console.error("render12Grid error:", err);
         }
+      }
+
+      function openListMenu() {
+        const grid = document.getElementById("grid-12-section");
+        if (grid) grid.classList.add("open");
+      }
+      function closeListMenu() {
+        const grid = document.getElementById("grid-12-section");
+        if (grid) grid.classList.remove("open");
+      }
+      function highlightTownCat() {
+        const nodes = document.querySelectorAll("#map-section .facility-node");
+        nodes.forEach(n => {
+          const on = townCat && TOWN_CATS[townCat] && TOWN_CATS[townCat].includes(n.getAttribute("data-mod"));
+          n.classList.toggle("hl", !!on);
+        });
       }
 
       const AUTOSAVE_KEY = "glory_club_v2_autosave";
@@ -2940,6 +3452,7 @@
         updateSimButtons();
         scheduleAutoSave();
         renderTopBar();
+        renderNextBanner();
         renderStadiumMap();
         renderTicker();
         render12Grid();
@@ -4438,6 +4951,119 @@
           renderAll();
         }
       });
+
+      // ==================== 城鎮工具列／功能列表綁定 ====================
+      (function bindTownUI() {
+        const bar = document.getElementById("town-toolbar");
+        if (bar) {
+          bar.addEventListener("click", (e) => {
+            if (e.target.closest("#btn-list-menu")) { openListMenu(); return; }
+            const btn = e.target.closest("[data-cat]");
+            if (!btn) return;
+            const cat = btn.getAttribute("data-cat");
+            townCat = (townCat === cat) ? "" : cat;
+            bar.querySelectorAll(".tb-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-cat") === townCat));
+            highlightTownCat();
+            hapticTap();
+          });
+        }
+        const grid = document.getElementById("grid-12-section");
+        if (grid) {
+          grid.addEventListener("click", (e) => {
+            if (e.target.closest("#btn-list-close")) { closeListMenu(); return; }
+            if (e.target.closest("[data-mod]")) closeListMenu();
+          });
+        }
+      })();
+
+      // ==================== 編成圖形介面點選邏輯 ====================
+      (function bindLineupUI() {
+        document.addEventListener("click", (e) => {
+          const t = e.target;
+          if (!t || !t.closest) return;
+          const viewBtn = t.closest("[data-lu-view]");
+          if (viewBtn) { lineupView = viewBtn.getAttribute("data-lu-view"); lineupSel = null; renderAll(); return; }
+          const modeBtn = t.closest("[data-lu-mode]");
+          if (modeBtn) { lineupMode = modeBtn.getAttribute("data-lu-mode"); lineupSel = null; renderAll(); return; }
+          const segBtn = t.closest("[data-lu-seg]");
+          if (segBtn) { lineupSeg = segBtn.getAttribute("data-lu-seg"); renderAll(); return; }
+          if (t.closest("[data-pcard]")) return; // 球員詳情卡由既有委派處理
+          const card = t.closest("[data-lu-card]");
+          const spCard = t.closest("[data-lu-sp]");
+          const row = t.closest("[data-lu-list]");
+          if (!card && !spCard && !row) return;
+          if (!state || currentModalKey !== "roster") return;
+          const lu = ensureLineup();
+          if (!lu) return;
+          const byId = luRosterById();
+
+          if (card) {
+            const idx = Number(card.getAttribute("data-lu-card"));
+            if (lineupSel && lineupSel.kind === "list") {
+              const p = byId[lineupSel.pid];
+              if (p) luReplaceStarter(idx, p);
+              return;
+            }
+            if (lineupSel && lineupSel.kind === "field") {
+              const a = lineupSel.idx;
+              if (a === idx) { lineupSel = null; renderAll(); return; }
+              if (lu.battingOrder[a] && lu.battingOrder[idx]) {
+                if (lineupMode === "defense") {
+                  const pa = lu.battingOrder[a].position;
+                  lu.battingOrder[a].position = lu.battingOrder[idx].position;
+                  lu.battingOrder[idx].position = pa;
+                } else {
+                  const tmp = lu.battingOrder[a];
+                  lu.battingOrder[a] = lu.battingOrder[idx];
+                  lu.battingOrder[idx] = tmp;
+                }
+                lu.mode = "manual";
+              }
+              lineupSel = null;
+              renderAll();
+              return;
+            }
+            lineupSel = { kind: "field", idx };
+            renderAll();
+            return;
+          }
+          if (spCard) {
+            if (lineupSel && lineupSel.kind === "list") {
+              const p = byId[lineupSel.pid];
+              if (p) luSetStartingPitcher(p);
+              return;
+            }
+            lineupSel = (lineupSel && lineupSel.kind === "sp") ? null : { kind: "sp" };
+            renderAll();
+            return;
+          }
+          if (row) {
+            const p = byId[row.getAttribute("data-lu-list")];
+            if (!p) return;
+            if (lineupSel && lineupSel.kind === "field") { luReplaceStarter(lineupSel.idx, p); return; }
+            if (lineupSel && lineupSel.kind === "sp") { luSetStartingPitcher(p); return; }
+            if (lineupSel && lineupSel.kind === "list") {
+              const q = byId[lineupSel.pid];
+              if (!q || q.id === p.id) { lineupSel = null; renderAll(); return; }
+              if (q.squad !== p.squad) {
+                const qs = q.squad;
+                q.squad = p.squad;
+                p.squad = qs;
+                lu.mode = "manual";
+                lineupSel = null;
+                renderAll();
+                showToast(`🔁 互換完成：${q.name}（${q.squad === "FIRST" ? "一軍" : "二軍"}）⇄ ${p.name}（${p.squad === "FIRST" ? "一軍" : "二軍"}）`);
+                return;
+              }
+              lineupSel = { kind: "list", pid: p.id };
+              renderAll();
+              return;
+            }
+            lineupSel = { kind: "list", pid: p.id };
+            renderAll();
+          }
+        });
+      })();
 
       function bootGame() {
         try {
