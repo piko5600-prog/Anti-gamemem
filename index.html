@@ -469,6 +469,19 @@
     .pc-badges { font-size: 9px; margin-left: 2px; }
     .pc-slot { font-size: 8.5px; font-weight: 900; color: #0369a1; margin-top: 1px; white-space: nowrap; }
     .pc-info { position: absolute; right: 2px; top: 15px; font-size: 10px; background: rgba(255,255,255,0.8); border-radius: 4px; padding: 1px 2px; line-height: 1; }
+    /* v17 交易中心圖卡格 */
+    .trade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .trade-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .trade-cell .pcard { width: 100%; }
+    .trade-pick { border: 1px solid #334155; background: #0f1e32; color: #cbd5e1; font-size: 10.5px; font-weight: 900; padding: 5px 2px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+    .trade-pick.on { background: #b45309; border-color: #f59e0b; color: #fffbeb; }
+    .trade-tools { display: flex; gap: 6px; }
+    .trade-tools .trade-q { flex: 1 1 auto; min-width: 0; }
+    .trade-tools .trade-sort { flex: 0 0 118px; width: 118px; }
+    .trade-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+    .trade-chip { border: 1px solid #334155; background: #0f1e32; color: #94a3b8; font-size: 11px; font-weight: 900; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+    .trade-chip.on { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .trade-empty { grid-column: 1 / -1; color: #94a3b8; font-size: 11px; padding: 8px 0; text-align: center; }
     .pcard.pc-empty {
       background: rgba(248,250,252,0.55); border: 2px dashed #94a3b8; color: #64748b;
       display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 76px;
@@ -2052,6 +2065,11 @@
       let currentModalKey = null;
       let rosterFilter = "FIRST";
       let tradePartnerId = "LIONS";
+      let tradeSelMy = null;        // v17 交易包裹：我方選定球員 id（單選，沿用一對一邏輯）
+      let tradeSelTheir = null;     // v17 交易包裹：對方選定球員 id
+      let tradeCash = 0;            // v17 交易附加現金（萬）
+      let tradeFilterMy = { pos: "ALL", sort: "OVR", q: "" };
+      let tradeFilterTheir = { pos: "ALL", sort: "OVR", q: "" };
       let deferredInstallPrompt = null;
 
       function initNewState() {
@@ -3490,6 +3508,82 @@
           ${opts.slotLabel ? `<div class="pc-slot">${esc(opts.slotLabel)}</div>` : ""}
           <span class="pc-info" data-pcard="${p.id}" title="球員資訊">📊</span>
         </div>`;
+      }
+      // ==================== v17：交易中心圖卡化 ====================
+      // 雙邊球員改圖卡格（沿用 v13 pcardHtml）：點圖卡本體開 v14 球員資訊，
+      // 卡下按鈕加入／移出交易包裹（維持原一對一＋現金邏輯與 AI 評估公式不動）。
+      // 篩選／排序／搜尋只影響顯示，已選包裹不受影響；局部更新 DOM 不重繪整個模組（保捲動與輸入焦點）。
+      const TRADE_POS_GROUPS = [["ALL", "全部"], ["P", "投手"], ["C", "捕手"], ["IF", "內野"], ["OF", "外野"]];
+      function tradePosGroup(p) {
+        if (p.isPitcher || p.pos === "P") return "P";
+        if (p.pos === "C") return "C";
+        if (["1B", "2B", "3B", "SS"].includes(p.pos)) return "IF";
+        return "OF"; // LF/CF/RF/DH
+      }
+      function tradePoolOf(teamId) {
+        const t = state.teams[teamId];
+        return t ? t.roster.filter(p => !p.isOB).slice(0, 35) : [];
+      }
+      function tradeFilterOf(side) { return side === "my" ? tradeFilterMy : tradeFilterTheir; }
+      function tradeSelOf(side) { return side === "my" ? tradeSelMy : tradeSelTheir; }
+      function tradeFilteredPool(side) {
+        const f = tradeFilterOf(side);
+        const pool = tradePoolOf(side === "my" ? "SEAGULLS" : tradePartnerId);
+        const q = (f.q || "").trim();
+        const list = pool.filter(p => (f.pos === "ALL" || tradePosGroup(p) === f.pos) && (!q || p.name.includes(q)));
+        const by = {
+          OVR: (a, b) => playerOVR(b) - playerOVR(a),
+          SAL: (a, b) => (Number(b.salary) || 0) - (Number(a.salary) || 0),
+          AGE: (a, b) => (Number(a.age) || 99) - (Number(b.age) || 99)
+        }[f.sort] || (() => 0);
+        return list.sort(by);
+      }
+      function tradeCardHtml(p, side) {
+        const sel = tradeSelOf(side) === p.id;
+        const posLabel = p.isPitcher ? (PITCH_ROLE_LABELS[pitchRoleOf(p)] || "投手") : (p.pos || "");
+        return `<div class="trade-cell">
+          ${pcardHtml(p, { attrs: `data-trade-info="${p.id}"`, sel, posLabel,
+            slotLabel: `${p.age}歲・年薪${Number(p.salary) || 0}萬`,
+            extraBadge: sel ? `<span title="已加入交易包裹">✅</span>` : "" })}
+          <button type="button" class="trade-pick${sel ? " on" : ""}" data-trade-pick="${side}:${p.id}">${sel ? "✅ 已選・移出" : "➕ 加入交易"}</button>
+        </div>`;
+      }
+      function tradeGridHtml(side) {
+        const list = tradeFilteredPool(side);
+        if (!list.length) return `<div class="trade-empty">（沒有符合條件的球員）</div>`;
+        return list.map(p => tradeCardHtml(p, side)).join("");
+      }
+      function tradeFilterBarHtml(side) {
+        const f = tradeFilterOf(side);
+        return `<div class="trade-tools">
+            <input type="search" class="input-dark trade-q" data-trade-q="${side}" placeholder="🔍 搜尋姓名" value="${esc(f.q || "")}">
+            <select class="select-dark trade-sort" data-trade-sort="${side}">
+              <option value="OVR" ${f.sort === "OVR" ? "selected" : ""}>OVR 高→低</option>
+              <option value="SAL" ${f.sort === "SAL" ? "selected" : ""}>薪資 高→低</option>
+              <option value="AGE" ${f.sort === "AGE" ? "selected" : ""}>年齡 小→大</option>
+            </select>
+          </div>
+          <div class="trade-chips">${TRADE_POS_GROUPS.map(([g, label]) =>
+            `<button type="button" class="trade-chip${f.pos === g ? " on" : ""}" data-trade-pos="${side}:${g}">${label}</button>`).join("")}</div>`;
+      }
+      function tradeSelPlayer(side) {
+        const id = tradeSelOf(side);
+        if (!id) return null;
+        return tradePoolOf(side === "my" ? "SEAGULLS" : tradePartnerId).find(p => p.id === id) || null;
+      }
+      function tradeSummaryHtml() {
+        const mine = tradeSelPlayer("my"), theirs = tradeSelPlayer("their");
+        const line = (label, p, empty) => `<div class="row-between"><span>${label}</span><b>${p ? `${esc(p.name)}（OVR ${playerOVR(p)}・${p.age}歲・年薪${Number(p.salary) || 0}萬）` : empty}</b></div>`;
+        return line("📤 我方送出", mine, "（未選・可純現金）") + line("📥 對方送出", theirs, "（未選）");
+      }
+      function refreshTradeSide(side) {
+        const grid = document.getElementById(`trade-grid-${side}`);
+        if (grid) grid.innerHTML = tradeGridHtml(side);
+        document.querySelectorAll(`[data-trade-pos^="${side}:"]`).forEach(ch => {
+          ch.classList.toggle("on", ch.getAttribute("data-trade-pos") === `${side}:${tradeFilterOf(side).pos}`);
+        });
+        const sum = document.getElementById("trade-summary");
+        if (sum) sum.innerHTML = tradeSummaryHtml();
       }
       function renderLineupCard() {
         if (lineupView === "list") {
@@ -6166,31 +6260,39 @@
 
         if (key === "trade") {
           const open = getWeekStage(state.week).code === "REGULAR" && state.regularGames < 100;
-          const myPool = state.teams.SEAGULLS.roster.filter(p => !p.isOB).slice(0, 35);
-          const theirPool = state.teams[tradePartnerId].roster.filter(p => !p.isOB).slice(0, 35);
+          // 已選球員若已不在可交易名單（交易成交／名單變動）自動清除
+          if (tradeSelMy && !tradePoolOf("SEAGULLS").some(p => p.id === tradeSelMy)) tradeSelMy = null;
+          if (tradeSelTheir && !tradePoolOf(tradePartnerId).some(p => p.id === tradeSelTheir)) tradeSelTheir = null;
           return `
             ${renderFacilityUpgradeCard("gmOffice", true)}
             <div class="card-box">
               <div class="row-between">
                 <span style="font-weight:900;color:#fbbf24;">🤝 球員與金錢交易提案</span>
-                <span style="color:${open?"#34d399":"#fb7185"};font-weight:900;">${open ? `開放中（大限前剩 ${100 - state.regularGames} 場）` : "已過第100場大限"}</span>
+                <span style="color:${open ? "#34d399" : "#fb7185"};font-weight:900;">${open ? `開放中（大限前剩 ${100 - state.regularGames} 場）` : "已過第100場大限"}</span>
               </div>
               <select class="select-dark" id="sel-trade-team">
-                ${TEAMS_CONFIG.filter(t => !t.isUser).map(t => `<option value="${t.id}" ${t.id===tradePartnerId?"selected":""}>交易對象：${esc(t.name)}</option>`).join("")}
+                ${TEAMS_CONFIG.filter(t => !t.isUser).map(t => `<option value="${t.id}" ${t.id === tradePartnerId ? "selected" : ""}>交易對象：${esc(t.name)}</option>`).join("")}
               </select>
-              <select class="select-dark" id="sel-trade-my">
-                <option value="">-- 選擇我方送出球員（可留空純現金）--</option>
-                ${myPool.map(p => `<option value="${p.id}">我方：[${p.pos}] ${esc(p.name)}（${p.age}歲${p.isPitcher ? `・${PITCH_ROLE_LABELS[pitchRoleOf(p)]}` : ""}）</option>`).join("")}
-              </select>
-              <select class="select-dark" id="sel-trade-their">
-                <option value="">-- 選擇對方目標球員 --</option>
-                ${theirPool.map(p => `<option value="${p.id}">對方：[${p.pos}] ${esc(p.name)}（${p.age}歲${p.isPitcher ? `・${PITCH_ROLE_LABELS[pitchRoleOf(p)]}` : ""}）</option>`).join("")}
-              </select>
+              <div style="font-size:10.5px;color:#94a3b8;">點球員圖卡看詳細資訊；按圖卡下方按鈕加入／移出交易包裹（雙方各選一人，可附加現金）。</div>
+            </div>
+            <div class="card-box">
+              <div style="font-weight:900;color:#7dd3fc;">📤 我方送出（${esc(state.teams.SEAGULLS.name)}）</div>
+              ${tradeFilterBarHtml("my")}
+              <div class="trade-grid" id="trade-grid-my">${tradeGridHtml("my")}</div>
+            </div>
+            <div class="card-box">
+              <div style="font-weight:900;color:#fda4af;">📥 對方目標（${esc(state.teams[tradePartnerId].name)}）</div>
+              ${tradeFilterBarHtml("their")}
+              <div class="trade-grid" id="trade-grid-their">${tradeGridHtml("their")}</div>
+            </div>
+            <div class="card-box">
+              <div style="font-weight:900;color:#fbbf24;">🧾 交易包裹摘要</div>
+              <div id="trade-summary">${tradeSummaryHtml()}</div>
               <div class="row-between">
                 <span>附加現金（正=我方付 / 負=我方收萬）：</span>
-                <input type="number" step="100" value="0" id="inp-trade-cash" class="input-dark" style="width:95px;text-align:right;">
+                <input type="number" step="100" value="${tradeCash}" id="inp-trade-cash" class="input-dark" style="width:95px;text-align:right;">
               </div>
-              <button type="button" class="btn-action btn-gold" id="btn-send-trade" ${!open?"disabled":""}>📨 送出交易提案（AI 需 1 週／5 場思考期）</button>
+              <button type="button" class="btn-action btn-gold" id="btn-send-trade" ${!open ? "disabled" : ""}>📨 送出交易提案（AI 需 1 週／5 場思考期）</button>
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#cbd5e1;">⏳ 待回覆交易案（${state.pendingTrades.length}）</div>
@@ -6627,6 +6729,26 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           const pEl = e.target.closest("[data-pcard]");
           if (pEl) { openPlayerCard(pEl.getAttribute("data-pcard")); return; }
 
+          const trPick = e.target.closest("[data-trade-pick]");
+          if (trPick) {
+            const v = trPick.getAttribute("data-trade-pick");
+            const side = v.slice(0, v.indexOf(":")), pid = v.slice(v.indexOf(":") + 1);
+            if (side === "my") tradeSelMy = tradeSelMy === pid ? null : pid;
+            else tradeSelTheir = tradeSelTheir === pid ? null : pid;
+            refreshTradeSide(side);
+            return;
+          }
+          const trPos = e.target.closest("[data-trade-pos]");
+          if (trPos) {
+            const v = trPos.getAttribute("data-trade-pos");
+            const side = v.slice(0, v.indexOf(":"));
+            tradeFilterOf(side).pos = v.slice(v.indexOf(":") + 1);
+            refreshTradeSide(side);
+            return;
+          }
+          const trInfo = e.target.closest("[data-trade-info]");
+          if (trInfo) { openPlayerCard(trInfo.getAttribute("data-trade-info")); return; }
+
           if (e.target.closest("#btn-lineup-auto-defense")) { applyAutoLineup("defense"); return; }
           if (e.target.closest("#btn-lineup-auto-batting")) { applyAutoLineup("batting"); return; }
           const luMove = e.target.closest("[data-lineup-move]");
@@ -6823,8 +6945,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               showToast("⚠️ 距離交易大限不足 5 場（1週思考期）！");
               return;
             }
-            const myId = document.getElementById("sel-trade-my")?.value;
-            const thId = document.getElementById("sel-trade-their")?.value;
+            const myId = tradeSelPlayer("my") ? tradeSelMy : null;
+            const thId = tradeSelPlayer("their") ? tradeSelTheir : null;
             const cash = Number(document.getElementById("inp-trade-cash")?.value || 0);
             if (!myId && !thId) { showToast("⚠️ 請至少選擇一名球員！"); return; }
             const accepted = ((myId ? 65 : 0) + cash * 0.1) >= (thId ? 60 : 0);
@@ -6836,6 +6958,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               weeksLeft: 1,
               accepted
             });
+            tradeSelMy = null; tradeSelTheir = null; tradeCash = 0;
             renderAll();
             showActionResult({
               icon: "📨",
@@ -7106,8 +7229,30 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       document.addEventListener("change", (e) => {
         if (e.target && e.target.id === "sel-trade-team") {
           tradePartnerId = e.target.value;
+          tradeSelTheir = null;
+          tradeFilterTheir = { pos: "ALL", sort: tradeFilterTheir.sort, q: "" };
           renderAll();
+          return;
         }
+        const trSort = e.target && e.target.closest ? e.target.closest("[data-trade-sort]") : null;
+        if (trSort) {
+          const side = trSort.getAttribute("data-trade-sort");
+          tradeFilterOf(side).sort = trSort.value;
+          refreshTradeSide(side);
+        }
+      });
+
+      document.addEventListener("input", (e) => {
+        if (!e.target || !e.target.closest) return;
+        const trQ = e.target.closest("[data-trade-q]");
+        if (trQ) {
+          const side = trQ.getAttribute("data-trade-q");
+          tradeFilterOf(side).q = trQ.value;
+          const grid = document.getElementById(`trade-grid-${side}`);
+          if (grid) grid.innerHTML = tradeGridHtml(side);
+          return;
+        }
+        if (e.target.id === "inp-trade-cash") tradeCash = Number(e.target.value || 0);
       });
 
       // ==================== v10：比賽實況（逐打席事件引擎） ====================
