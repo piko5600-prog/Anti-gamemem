@@ -298,6 +298,152 @@
     .lu-tag { font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 4px; margin-left: 3px; white-space: nowrap; }
     .lu-pcard { padding: 3px 6px; border-radius: 6px; background: #1e293b; flex-shrink: 0; }
 
+    /* ==================== v13：一軍陣容卡片式編成（打者／投手／二軍分頁） ==================== */
+    .lu-tabs { display: flex; gap: 5px; }
+    .lu-tab {
+      flex: 1; background: #1e293b; color: #cbd5e1; border: 1px solid #475569;
+      font-size: 13px; font-weight: 900; padding: 8px 4px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+    }
+    .lu-tab.on { background: linear-gradient(180deg, #2563eb, #1d4ed8); border-color: #93c5fd; color: #fff; box-shadow: 0 2px 8px rgba(37,99,235,0.5); }
+    .lu-tab-list { flex: 0 0 auto; font-size: 11.5px; padding: 8px 10px; }
+    .lu-auto-yellow { background: linear-gradient(180deg, #fde047, #facc15) !important; color: #713f12 !important; border-color: #eab308 !important; box-shadow: 0 2px 8px rgba(250,204,21,0.35); }
+    .lu-auto-sub { background: linear-gradient(180deg, #fef9c3, #fde68a) !important; color: #713f12 !important; border-color: #f59e0b !important; }
+    .lu-sec-label { font-size: 11.5px; font-weight: 900; color: #7dd3fc; margin-top: 2px; }
+    .lu-empty-note { color: #94a3b8; font-size: 11px; padding: 10px; text-align: center; }
+    .lu-warn { font-size: 10.5px; color: #fda4af; font-weight: 800; }
+    .lu-note { font-size: 10.5px; color: #94a3b8; line-height: 1.5; }
+    .lu-ovrbar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: linear-gradient(90deg, #0c2a4d, #123a63); border: 1px solid #2563eb;
+      border-radius: 10px; padding: 6px 10px; color: #dbeafe; font-size: 11px; font-weight: 800;
+    }
+    .lu-ovrbar .big { font-size: 21px; font-weight: 900; color: #fde047; line-height: 1; }
+    /* 球員卡 */
+    .pcard {
+      position: relative; border-radius: 9px; padding: 4px 3px 5px; text-align: center;
+      cursor: pointer; color: #0f172a; box-sizing: border-box; overflow: hidden;
+      background: linear-gradient(165deg, #f8fafc 0%, #dbeafe 55%, #bfdbfe 100%);
+      border: 2px solid #94a3b8; box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .pcard.tier-gold { border-color: #f59e0b; background: linear-gradient(165deg, #fffbeb, #fde68a 55%, #fbbf24); }
+    .pcard.tier-silver { border-color: #cbd5e1; background: linear-gradient(165deg, #ffffff, #e2e8f0 55%, #cbd5e1); }
+    .pcard.tier-bronze { border-color: #b45309; background: linear-gradient(165deg, #fff7ed, #fed7aa 55%, #fdba74); }
+    .pcard.tier-gray { border-color: #64748b; background: linear-gradient(165deg, #f1f5f9, #cbd5e1 60%, #94a3b8); }
+    .pcard.sel { outline: 3px solid #facc15; outline-offset: 1px; box-shadow: 0 0 12px rgba(250,204,21,0.9); z-index: 3; }
+    .pc-ovr { position: absolute; top: 1px; left: 4px; font-size: 17px; font-weight: 900; line-height: 1; color: #0f172a; text-shadow: 0 1px 0 rgba(255,255,255,0.7); }
+    .pc-pos { position: absolute; top: 19px; left: 4px; font-size: 9px; font-weight: 900; color: #1d4ed8; line-height: 1; }
+    .pc-tier { position: absolute; top: 2px; right: 4px; font-size: 8.5px; font-weight: 900; font-style: italic; color: #b45309; line-height: 1; }
+    .tier-silver .pc-tier { color: #64748b; }
+    .tier-bronze .pc-tier { color: #9a3412; }
+    .tier-gray .pc-tier { color: #475569; }
+    .pc-order {
+      position: absolute; top: 2px; right: 3px; width: 17px; height: 17px; border-radius: 50%;
+      background: #f59e0b; color: #451a03; font-size: 11px; font-weight: 900; line-height: 17px; text-align: center;
+    }
+    .pc-doll { position: relative; display: block; width: 34px; height: 36px; margin: 2px auto 0; }
+    .pc-head { position: absolute; left: 50%; top: 0; width: 17px; height: 17px; margin-left: -8.5px; border-radius: 50%; display: block; box-shadow: inset -2px -2px 3px rgba(0,0,0,0.18); }
+    .pc-head i { position: absolute; left: -2px; right: -2px; top: -2.5px; height: 8px; border-radius: 9px 9px 2px 2px; display: block; }
+    .pc-body {
+      position: absolute; left: 50%; top: 16px; width: 24px; height: 19px; margin-left: -12px;
+      border-radius: 8px 8px 4px 4px; display: block; color: #fff; font-size: 10px; font-weight: 900; line-height: 19px;
+      box-shadow: inset -3px -3px 5px rgba(0,0,0,0.22), inset 2px 2px 3px rgba(255,255,255,0.3);
+    }
+    .pc-name { margin-top: 2px; background: rgba(2,12,24,0.78); color: #fff; font-weight: 900; font-size: 11.5px; border-radius: 4px; padding: 1px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pc-stats { font-size: 8px; letter-spacing: -0.3px; font-weight: 800; color: #334155; white-space: nowrap; margin-top: 2px; }
+    .pc-badges { font-size: 9px; margin-left: 2px; }
+    .pc-slot { font-size: 8.5px; font-weight: 900; color: #0369a1; margin-top: 1px; white-space: nowrap; }
+    .pc-info { position: absolute; right: 2px; top: 15px; font-size: 10px; background: rgba(255,255,255,0.8); border-radius: 4px; padding: 1px 2px; line-height: 1; }
+    .pcard.pc-empty {
+      background: rgba(248,250,252,0.55); border: 2px dashed #94a3b8; color: #64748b;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 76px;
+    }
+    .pc-empty-mark { font-size: 18px; font-weight: 900; line-height: 1.1; }
+    .pc-empty-txt { font-size: 10px; font-weight: 900; }
+    /* 打者分頁：鑽石佈局（淺色格紋＋鑽石輪廓） */
+    .lu-diamond {
+      position: relative; height: 468px; border-radius: 12px; border: 1px solid #cbd5e1; overflow: hidden;
+      background:
+        repeating-linear-gradient(0deg, rgba(100,116,139,0.08) 0 1px, transparent 1px 26px),
+        repeating-linear-gradient(90deg, rgba(100,116,139,0.08) 0 1px, transparent 1px 26px),
+        linear-gradient(180deg, #f8fafc, #e2e8f0);
+    }
+    .lu-diamond .dia-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .lu-slot { position: absolute; transform: translate(-50%, -50%); width: 19.5%; }
+    .lu-slot .pcard { width: 100%; }
+    .lu-slot-label {
+      position: absolute; left: 50%; top: -12px; transform: translateX(-50%); z-index: 2;
+      background: #1e40af; color: #fff; font-size: 9.5px; font-weight: 900; border-radius: 99px;
+      padding: 1px 7px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    .lu-bench { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; -webkit-overflow-scrolling: touch; }
+    .lu-bench .pcard { flex: 0 0 64px; }
+    /* 投手分頁：先發橫排＋牛棚四欄 */
+    .lu-group-head {
+      font-weight: 900; font-size: 12px; color: #e0f2fe; cursor: pointer;
+      background: linear-gradient(90deg, #0369a1, #0284c7); border-radius: 7px; padding: 4px 8px; margin: 6px 0 5px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lu-group-head small { color: #bae6fd; font-weight: 700; font-size: 10px; margin-left: 4px; }
+    .lu-group-head.closer { background: linear-gradient(90deg, #991b1b, #dc2626); }
+    .lu-sp-row { display: flex; gap: 4px; }
+    .lu-sp-row .pcard { flex: 1 1 0; min-width: 0; }
+    .lu-bullpen { display: flex; gap: 6px; align-items: stretch; }
+    .lu-bp-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .lu-bp-col .lu-group-head { margin-top: 0; font-size: 10px; letter-spacing: -0.5px; padding: 4px 3px; text-align: center; }
+    .lu-bp-col .pcard { width: 100%; }
+    .lu-closer-col .pcard { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    .pcard.pc-closer { border-width: 3px; border-color: #dc2626; }
+    /* 二軍分頁 */
+    .lu-farm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 5px; }
+
+    /* ==================== v14：球員資訊畫面（參考實況野球風格） ==================== */
+    .pi-panel { background: linear-gradient(180deg, #16283d, #0b1a2b); border: 1px solid #334155; border-radius: 12px; overflow: hidden; }
+    .pi-title { display: flex; align-items: stretch; background: #f8fafc; color: #0f172a; }
+    .pi-num { background: linear-gradient(180deg, #4ade80, #16a34a); color: #052e16; font-size: 22px; font-weight: 900; display: flex; align-items: center; padding: 4px 12px; }
+    .pi-num.pitcher { background: linear-gradient(180deg, #fca5a5, #dc2626); color: #fff; }
+    .pi-name { font-size: 19px; font-weight: 900; display: flex; align-items: center; padding: 4px 10px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pi-role { display: flex; align-items: center; gap: 10px; padding: 4px 10px; font-size: 12.5px; font-weight: 800; color: #334155; white-space: nowrap; }
+    .pi-main { display: flex; gap: 10px; padding: 10px; }
+    .pi-left { flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .pi-star { font-size: 24px; font-weight: 900; color: #fb923c; line-height: 1; }
+    .pi-star .star-ic { color: #facc15; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+    .pi-portrait { width: 88px; height: 104px; background: linear-gradient(180deg, #e0f2fe, #bae6fd); border: 2px solid #e2e8f0; border-radius: 6px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+    .pi-portrait .pc-doll { width: 68px; height: 92px; margin: 0; }
+    .pi-portrait .pc-head { width: 40px; height: 40px; margin-left: -20px; top: 6px; }
+    .pi-portrait .pc-head i { height: 17px; top: -5px; left: -4px; right: -4px; border-radius: 20px 20px 4px 4px; }
+    .pi-portrait .pc-body { text-align: center; width: 56px; height: 46px; margin-left: -28px; top: 46px; font-size: 22px; line-height: 46px; border-radius: 16px 16px 6px 6px; }
+    .pi-sub-label { font-size: 10.5px; font-weight: 900; color: #cbd5e1; }
+    .pi-hotgrid { display: grid; grid-template-columns: repeat(3, 30px); gap: 2px; }
+    .pi-hot { height: 28px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; color: #fff; border-radius: 3px; }
+    .pi-hot.h2 { background: #991b1b; }
+    .pi-hot.h1 { background: #b91c1c; }
+    .pi-hot.h0 { background: #1e293b; color: #94a3b8; }
+    .pi-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+    .pi-row { display: flex; align-items: center; gap: 8px; padding: 4.5px 2px; border-bottom: 1px solid rgba(148,163,184,0.25); font-size: 13px; }
+    .pi-row:last-child { border-bottom: none; }
+    .pi-row .lbl { width: 64px; font-weight: 800; color: #e2e8f0; white-space: nowrap; }
+    .pi-grade { font-size: 17px; font-weight: 900; width: 20px; text-align: center; line-height: 1; }
+    .pi-val { font-weight: 900; color: #fff; font-size: 14px; }
+    .pi-band { color: #94a3b8; font-size: 11px; font-weight: 700; }
+    .pi-apt { font-size: 16px; font-weight: 900; color: #fde047; }
+    .pi-section { padding: 0 10px 10px; }
+    .pi-section-title { font-size: 11.5px; font-weight: 900; color: #cbd5e1; margin-bottom: 4px; }
+    .pi-pitchchart { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .pi-ball { min-width: 62px; text-align: center; border-radius: 7px; padding: 5px 6px; border: 2px solid #475569; background: #1e293b; }
+    .pi-ball .bname { font-size: 11px; font-weight: 900; color: #e2e8f0; white-space: nowrap; }
+    .pi-ball .bgrade { font-size: 19px; font-weight: 900; line-height: 1.1; }
+    .pi-ball .blv { font-size: 9.5px; color: #94a3b8; font-weight: 800; }
+    .pi-abilities { display: flex; flex-direction: column; gap: 3px; }
+    .pi-ab { display: flex; align-items: center; gap: 7px; background: #f8fafc; color: #0f172a; border-radius: 5px; padding: 4px 8px; font-size: 12.5px; font-weight: 800; }
+    .pi-ab .sq { width: 11px; height: 11px; background: #f9a8d4; border: 1px solid #ec4899; flex-shrink: 0; }
+    .pi-ab.gold { background: linear-gradient(90deg, #fde047, #facc15); }
+    .pi-ab.gold .sq { background: #f59e0b; border-color: #b45309; }
+    .pi-ab.red { background: #e2e8f0; color: #7f1d1d; }
+    .pi-ab.red .sq { background: #c4b5fd; border-color: #7c3aed; }
+    .pi-ab .tag { margin-left: auto; background: #0f172a; color: #fff; font-size: 10px; font-weight: 900; border-radius: 4px; padding: 1px 6px; }
+    .pi-ab.gold .tag { background: #92400e; }
+    .pi-empty-ab { color: #94a3b8; font-size: 11.5px; font-weight: 700; padding: 4px 2px; }
+
     /* News Ticker & 52-Week Stage Bar */
     .ticker-bar {
       flex: 0 0 auto;
@@ -2054,49 +2200,120 @@
       // v11：一軍投手定額編制——先發輪值 5／中繼 6／救援（終結者）1，共 12 槽。
       // 初建（新局／舊存檔首次讀入／自動編排）時依角色＋戰力排序編入槽位，超額一軍投手下放二軍
       // （二軍已滿 32 人時保留一軍「未編制」，不強制釋出）；平時修復僅過濾失效 id 與裁減超額，不自動遞補空缺。
-      const STAFF_CAPS = { SP: 5, RP: 6, CL: 1 };
+      // v13：一軍投手定額槽位 先發 5／中繼 6（細分：布局 2＋長中繼 2＋落後登板 2）／救援 1
+      const STAFF_CAPS = { SP: 5, RP: 6, SU: 2, LR: 2, BH: 2, CL: 1 };
+      const STAFF_GROUP_LABELS = { SP: "先發輪值", SU: "布局投手", LR: "長中繼", BH: "落後登板", CL: "救援・終結者", RP: "中繼群" };
+      function staffListFor(staff, g) {
+        return g === "SP" ? staff.rotation : g === "SU" ? staff.setup : g === "LR" ? staff.long
+          : g === "BH" ? staff.behind : g === "CL" ? staff.closers : staff.bullpen;
+      }
+      // bullpen 保留為三細分欄位的聯集（舊存檔／舊邏輯相容），順序固定 布局→長中繼→落後登板
+      function syncStaffBullpen(staff) {
+        staff.setup = staff.setup || []; staff.long = staff.long || []; staff.behind = staff.behind || [];
+        staff.bullpen = [...staff.setup, ...staff.long, ...staff.behind];
+        return staff;
+      }
+      function removeFromStaff(staff, pid) {
+        staff.rotation = (staff.rotation || []).filter(id => id !== pid);
+        staff.setup = (staff.setup || []).filter(id => id !== pid);
+        staff.long = (staff.long || []).filter(id => id !== pid);
+        staff.behind = (staff.behind || []).filter(id => id !== pid);
+        staff.closers = (staff.closers || []).filter(id => id !== pid);
+        return syncStaffBullpen(staff);
+      }
+      // 中繼細分自動分派：布局取球威／控球最佳 2 人、長中繼取體力較高 2 人、其餘落後登板
+      function assignBullpenRoles(players) {
+        const pool = [...(players || [])];
+        const setupScore = p => (Number(p.control) || 55) * 0.55 + ((Number(p.maxSpeed) || 145) - 120) * 1.4 * 0.45;
+        const setup = [...pool].sort((a, b) => setupScore(b) - setupScore(a)).slice(0, 2);
+        const rest1 = pool.filter(p => !setup.includes(p));
+        const long = [...rest1].sort((a, b) => ((Number(b.stamina) || 55) - (Number(a.stamina) || 55)) || (lineupPitcherScore(b) - lineupPitcherScore(a))).slice(0, 2);
+        const behind = rest1.filter(p => !long.includes(p));
+        return { setup, long, behind };
+      }
       function buildPitchStaff(roster, curStaff) {
-        const firstP = (roster || []).filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB);
+        const firstP = roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB);
         const byId = {}; firstP.forEach(p => { byId[p.id] = p; });
         const byScore = (a, b) => lineupPitcherScore(b) - lineupPitcherScore(a);
         if (!curStaff || !curStaff.v11) {
-          // ---- 初建：依體力角色優先、同角色依戰力排序編入 5／6／1 ----
-          const spR = firstP.filter(p => pitchRoleOf(p) === "SP").sort(byScore);
-          const rpR = firstP.filter(p => pitchRoleOf(p) === "RP").sort(byScore);
-          const clR = firstP.filter(p => pitchRoleOf(p) === "CL").sort(byScore);
-          const used = new Set();
-          const take = (pool, n) => {
-            const out = [];
-            for (const p of pool) { if (out.length >= n) break; if (!used.has(p.id)) { used.add(p.id); out.push(p.id); } }
-            return out;
-          };
-          const rotation = take(spR, STAFF_CAPS.SP);
-          if (rotation.length < STAFF_CAPS.SP) rotation.push(...take([...rpR, ...clR].sort(byScore), STAFF_CAPS.SP - rotation.length));
-          let closers = take(clR, 1);
-          if (!closers.length) closers = take(rpR, 1);
-          if (!closers.length) closers = take(spR, 1);
-          const bullpen = take([...rpR, ...spR, ...clR].sort(byScore), STAFF_CAPS.RP);
-          // 超額一軍投手下放二軍（二軍滿編時保留一軍未編制，避免資料遺失）
-          let farmN = (roster || []).filter(p => p.squad === "FARM").length;
-          firstP.filter(p => !used.has(p.id)).sort(byScore).forEach(p => {
+          // 初建（新局或舊版存檔首次讀入）：依體力角色分組，角色優先、同角色戰力排序；
+          // 一軍投手超過 12 人時，超額者下放二軍（二軍滿 32 人則保留一軍未編制，不釋出不遺失）
+          const spRole = firstP.filter(p => pitchRoleOf(p) === "SP").sort(byScore);
+          const clRole = firstP.filter(p => pitchRoleOf(p) === "CL").sort(byScore);
+          const rpRole = firstP.filter(p => pitchRoleOf(p) === "RP").sort(byScore);
+          const closers = clRole.slice(0, STAFF_CAPS.CL);
+          const rotation = spRole.slice(0, STAFF_CAPS.SP);
+          if (rotation.length < STAFF_CAPS.SP) {
+            // 先發本職不足 5 人：以體力較高者補滿輪值（不動已選定的終結者）
+            const fill = firstP.filter(p => !rotation.includes(p) && !closers.includes(p))
+              .sort((a, b) => ((Number(b.stamina) || 55) - (Number(a.stamina) || 55)) || byScore(a, b));
+            while (rotation.length < STAFF_CAPS.SP && fill.length) rotation.push(fill.shift());
+          }
+          if (!closers.length) {
+            // 無救援本職（體力 ≤56）：以輪值外球威／控球最佳者擔任終結者
+            const setupScore = p => (Number(p.control) || 55) * 0.55 + ((Number(p.maxSpeed) || 145) - 120) * 1.4 * 0.45;
+            const cand = firstP.filter(p => !rotation.includes(p)).sort((a, b) => setupScore(b) - setupScore(a))[0];
+            if (cand) closers.push(cand);
+          }
+          const used = new Set([...rotation, ...closers].map(p => p.id));
+          const rest = firstP.filter(p => !used.has(p.id)).sort((a, b) => {
+            const ra = pitchRoleOf(a) === "RP" ? 0 : 1;
+            const rb = pitchRoleOf(b) === "RP" ? 0 : 1;
+            return ra - rb || byScore(a, b);
+          });
+          const bullpen = rest.slice(0, STAFF_CAPS.RP);
+          bullpen.forEach(p => used.add(p.id));
+          const overflow = firstP.filter(p => !used.has(p.id));
+          let farmN = roster.filter(p => p.squad === "FARM").length;
+          overflow.forEach(p => {
             if (farmN < 32) { p.squad = "FARM"; farmN += 1; }
           });
-          return { rotation, bullpen, closers, v11: true };
+          void rpRole;
+          const roles = assignBullpenRoles(bullpen);
+          return syncStaffBullpen({
+            rotation: rotation.map(p => p.id),
+            setup: roles.setup.map(p => p.id), long: roles.long.map(p => p.id), behind: roles.behind.map(p => p.id),
+            closers: closers.map(p => p.id), v11: true, v13: true
+          });
         }
-        // ---- 平時修復：僅保留仍在一軍的槽位 id、去重、裁減超額（超額者轉未編制） ----
-        const keep = (arr) => (Array.isArray(arr) ? arr : []).filter(id => byId[id]);
-        let rotation = keep(curStaff.rotation);
-        let bullpen = keep(curStaff.bullpen).filter(id => !rotation.includes(id));
-        let closers = keep(curStaff.closers).filter(id => !rotation.includes(id) && !bullpen.includes(id));
-        rotation = rotation.slice(0, STAFF_CAPS.SP);
-        bullpen = bullpen.slice(0, STAFF_CAPS.RP);
-        closers = closers.slice(0, STAFF_CAPS.CL);
-        return { rotation, bullpen, closers, v11: true };
+        // 已有編制：只修復（去重、裁減超額、剔除已非一軍投手者），不自動遞補、不洗玩家手動編制
+        const keep = arr => (Array.isArray(arr) ? arr : []).filter(id => byId[id]);
+        const rotation = keep(curStaff.rotation).slice(0, STAFF_CAPS.SP);
+        const closers = keep(curStaff.closers).filter(id => !rotation.includes(id)).slice(0, STAFF_CAPS.CL);
+        let setup, long, behind;
+        if (Array.isArray(curStaff.setup) || Array.isArray(curStaff.long) || Array.isArray(curStaff.behind)) {
+          const seen = new Set([...rotation, ...closers]);
+          const takeSub = (arr, cap) => keep(arr).filter(id => !seen.has(id)).slice(0, cap)
+            .map(id => { seen.add(id); return id; });
+          setup = takeSub(curStaff.setup, STAFF_CAPS.SU);
+          long = takeSub(curStaff.long, STAFF_CAPS.LR);
+          behind = takeSub(curStaff.behind, STAFF_CAPS.BH);
+          // bullpen 聯集中未歸欄者（資料殘留）依序補入有空缺欄位，避免球員遺失
+          keep(curStaff.bullpen).filter(id => !seen.has(id)).forEach(id => {
+            if (setup.length < STAFF_CAPS.SU) setup.push(id);
+            else if (long.length < STAFF_CAPS.LR) long.push(id);
+            else if (behind.length < STAFF_CAPS.BH) behind.push(id);
+            else return;
+            seen.add(id);
+          });
+        } else {
+          // v11／v12 舊存檔遷移：既有中繼群依能力自動分派布局／長中繼／落後登板，輪值與救援不動
+          const bpIds = keep(curStaff.bullpen)
+            .filter(id => !rotation.includes(id) && !closers.includes(id)).slice(0, STAFF_CAPS.RP);
+          const roles = assignBullpenRoles(bpIds.map(id => byId[id]).filter(Boolean));
+          setup = roles.setup.map(p => p.id);
+          long = roles.long.map(p => p.id);
+          behind = roles.behind.map(p => p.id);
+        }
+        return syncStaffBullpen({ rotation, setup, long, behind, closers, v11: true, v13: true });
       }
       function staffGroupOfId(staff, pid) {
         if (!staff) return null;
         if ((staff.rotation || []).includes(pid)) return "SP";
-        if ((staff.bullpen || []).includes(pid)) return "RP";
+        if ((staff.setup || []).includes(pid)) return "SU";
+        if ((staff.long || []).includes(pid)) return "LR";
+        if ((staff.behind || []).includes(pid)) return "BH";
+        if ((staff.bullpen || []).includes(pid)) return "RP"; // 舊資料保底（正常情況已歸細分欄位）
         if ((staff.closers || []).includes(pid)) return "CL";
         return null;
       }
@@ -2256,112 +2473,111 @@
       }
       function luSetStartingPitcher(p) {
         const lu = ensureLineup();
-        if (!lu) return;
-        if (!p.isPitcher) { showToast("⚠️ 先發投手只能從投手中選擇。"); return; }
+        if (!lu || !p) return;
+        if (!p.isPitcher) { showToast("⚠️ 先發投手只能從投手中選取，野手不能擔任先發投手。"); return; }
         const staff = lu.pitchStaff || (lu.pitchStaff = buildPitchStaff(state.teams.SEAGULLS.roster, null));
         const inRot = staff.rotation.includes(p.id);
         if (!inRot && staff.rotation.length >= STAFF_CAPS.SP) {
-          // v11：輪值已滿 → 與現任王牌互換槽位（王牌改入 p 原組別／未編制／二軍，依 p 原狀態）
+          // 輪值滿額：與王牌（rotation[0]）互換，王牌遞補 p 原本的欄位（未編制則王牌變未編制）
           const ace = (luRosterById() || {})[staff.rotation[0]];
-          if (!ace) return;
-          if (p.squad === "FARM") {
-            if (!luSwapStaffWithFarm(p, ace, true)) return;
-          } else {
+          if (ace) {
             const pg = staffGroupOfId(staff, p.id);
-            staff.rotation = staff.rotation.filter(id => id !== p.id);
-            staff.bullpen = staff.bullpen.filter(id => id !== p.id);
-            staff.closers = staff.closers.filter(id => id !== p.id);
+            removeFromStaff(staff, p.id);
             staff.rotation[0] = p.id;
-            if (pg === "RP") staff.bullpen.push(ace.id);
+            if (pg === "SU") staff.setup.push(ace.id);
+            else if (pg === "LR") staff.long.push(ace.id);
+            else if (pg === "BH") staff.behind.push(ace.id);
             else if (pg === "CL") staff.closers.push(ace.id);
-            // pg 為 null（未編制）時王牌轉為未編制
+            else if (pg === "RP") staff.behind.push(ace.id);
+            syncStaffBullpen(staff);
+            lu.startingPitcherId = staff.rotation[0];
+            lu.mode = "manual";
+            lineupSel = null;
+            renderAll();
+            showToast(`👑 ${p.name} 成為王牌先發；${ace.name} ${pg ? "遞補至" + STAFF_GROUP_LABELS[pg] : "改為未編制"}`);
+            return;
           }
-          lu.startingPitcherId = staff.rotation[0];
-          lu.mode = "manual";
-          lineupSel = null;
-          swapPending = null;
-          renderAll();
-          showToast(`🎯 ${p.name} 列為先發輪值第 1 號（王牌，與 ${ace.name} 互換）`);
-          return;
         }
-        if (!luPromoteIfNeeded(p)) return;
-        staff.rotation = staff.rotation.filter(id => id !== p.id);
-        staff.bullpen = staff.bullpen.filter(id => id !== p.id);
-        staff.closers = staff.closers.filter(id => id !== p.id);
+        removeFromStaff(staff, p.id);
         staff.rotation.unshift(p.id);
+        if (staff.rotation.length > STAFF_CAPS.SP) staff.rotation.length = STAFF_CAPS.SP;
         lu.startingPitcherId = staff.rotation[0];
         lu.mode = "manual";
         lineupSel = null;
         renderAll();
-        showToast(`🎯 ${p.name} 列為先發輪值第 1 號（王牌）`);
+        showToast(`👑 ${p.name} 設為王牌先發（輪值 1）`);
       }
       // v9／v11：把投手編入指定組別（SP 先發輪值 5／RP 中繼 6／CL 救援 1，滿編擋下）
       function luMovePitcherToGroup(p, group) {
         const lu = ensureLineup();
-        if (!lu || !p) return;
-        if (!p.isPitcher) { showToast("⚠️ 只有投手能編入投手編制。"); return; }
+        if (!lu || !p || !p.isPitcher) return;
         const staff = lu.pitchStaff || (lu.pitchStaff = buildPitchStaff(state.teams.SEAGULLS.roster, null));
-        const curGroup = staffGroupOfId(staff, p.id);
-        if (curGroup === group) { lineupSel = null; renderAll(); return; }
-        const list = group === "SP" ? staff.rotation : group === "RP" ? staff.bullpen : staff.closers;
-        if (list.length >= STAFF_CAPS[group]) {
-          showToast(group === "CL"
-            ? "⚠️ 救援（終結者）已滿 1 人，請先與現任終結者互換，或把他移至其他組別。"
-            : `⚠️ ${PITCH_ROLE_LABELS[group]}組已滿 ${STAFF_CAPS[group]} 人，請先移出一位投手或與組內投手互換。`);
+        const me = state.teams.SEAGULLS;
+        const firstN = me.roster.filter(x => x.squad === "FIRST").length;
+        let target = group;
+        if (group === "RP") {
+          // 編入中繼群：自動放入第一個有空缺的細分欄位（布局→長中繼→落後登板）
+          target = ["SU", "LR", "BH"].find(g => (staffListFor(staff, g) || []).length < STAFF_CAPS[g]) || null;
+          if (!target) { showToast(`🚫 中繼群已滿 ${STAFF_CAPS.RP} 人（布局／長中繼／落後登板皆滿），請先移出一人或與欄內投手互換`); return; }
+        }
+        const list = staffListFor(staff, target);
+        if (!list) return;
+        const already = list.includes(p.id);
+        if (!already && list.length >= STAFF_CAPS[target]) {
+          showToast(`🚫 ${STAFF_GROUP_LABELS[target]}已滿 ${STAFF_CAPS[target]} 人，請先移出一人或與欄內投手互換`);
           return;
         }
-        if (!luPromoteIfNeeded(p)) return;
-        staff.rotation = staff.rotation.filter(id => id !== p.id);
-        staff.bullpen = staff.bullpen.filter(id => id !== p.id);
-        staff.closers = staff.closers.filter(id => id !== p.id);
-        if (group === "SP") staff.rotation.push(p.id);
-        else if (group === "CL") staff.closers.push(p.id);
-        else staff.bullpen.push(p.id);
+        if (p.squad !== "FIRST" && firstN >= 28) {
+          showToast("🚫 一軍已滿 28 人，無法升上一軍；請先下放一人或與一軍投手互換");
+          return;
+        }
+        removeFromStaff(staff, p.id);
+        staffListFor(staff, target).push(p.id);
+        syncStaffBullpen(staff);
+        if (p.squad !== "FIRST") p.squad = "FIRST";
         if (staff.rotation.length) lu.startingPitcherId = staff.rotation[0];
         lu.mode = "manual";
-        lineupSel = null;
         renderAll();
-        showToast(`⚾ ${p.name} 編入${PITCH_ROLE_LABELS[group]}組${pitchRoleOf(p) !== group ? "（⚠️ 非體力本職，實戰效率可能打折）" : ""}`);
+        const nativeRole = target === "SU" || target === "LR" || target === "BH" ? "RP" : target;
+        const mismatch = pitchRoleOf(p) !== nativeRole ? "（⚠️ 非體力本職）" : "";
+        showToast(`🎯 ${p.name} 編入${STAFF_GROUP_LABELS[target]}${mismatch}`);
       }
       // v11：二軍投手與一軍槽位投手互換（升上的投手遞補原槽位，被換下者下放二軍）
-      function luSwapStaffWithFarm(farmP, slotP, silent) {
+      function luSwapStaffWithFarm(farmP, slotP) {
         const lu = ensureLineup();
-        if (!lu || !farmP || !slotP) return false;
-        if (!farmP.isPitcher || !slotP.isPitcher) { showToast("⚠️ 只有投手能互換投手槽位。"); return false; }
-        if (farmP.squad !== "FARM" || slotP.squad !== "FIRST") { showToast("⚠️ 互換對象不正確。"); return false; }
+        if (!lu || !farmP || !slotP || !lu.pitchStaff) return;
         const staff = lu.pitchStaff;
-        if (!staff) return false;
         const g = staffGroupOfId(staff, slotP.id);
-        if (!g) { showToast("⚠️ 該投手不在編制槽位內。"); return false; }
-        const list = g === "SP" ? staff.rotation : g === "RP" ? staff.bullpen : staff.closers;
-        list[list.indexOf(slotP.id)] = farmP.id;
+        if (!g) { showToast("🚫 對方不在投手編制槽位內"); return; }
+        const list = staffListFor(staff, g);
+        const idx = list.indexOf(slotP.id);
+        if (idx < 0) return;
+        list[idx] = farmP.id;
+        syncStaffBullpen(staff);
         farmP.squad = "FIRST";
         slotP.squad = "FARM";
         if (staff.rotation.length) lu.startingPitcherId = staff.rotation[0];
         lu.mode = "manual";
-        lineupSel = null;
-        swapPending = null;
         renderAll();
-        if (!silent) showToast(`🔁 ${farmP.name} 升一軍遞補${PITCH_ROLE_LABELS[g]}槽位，${slotP.name} 下放二軍`);
-        return true;
+        showToast(`🔁 ${farmP.name} 升一軍遞補${STAFF_GROUP_LABELS[g]}槽位；${slotP.name} 下放二軍`);
       }
       // v11：未編制一軍投手遞補槽位（原槽位投手轉為未編制）
-      function luTakeStaffSlot(inP, outP) {
+      function luTakeStaffSlot(p, slotP) {
         const lu = ensureLineup();
-        if (!lu || !inP || !outP) return;
+        if (!lu || !p || !slotP || !lu.pitchStaff) return;
         const staff = lu.pitchStaff;
-        if (!staff) return;
-        const g = staffGroupOfId(staff, outP.id);
-        if (!g || staffGroupOfId(staff, inP.id)) { showToast("⚠️ 槽位互換對象不正確。"); return; }
-        if (!luPromoteIfNeeded(inP)) return;
-        const list = g === "SP" ? staff.rotation : g === "RP" ? staff.bullpen : staff.closers;
-        list[list.indexOf(outP.id)] = inP.id;
+        const g = staffGroupOfId(staff, slotP.id);
+        if (!g) { showToast("🚫 對方不在投手編制槽位內"); return; }
+        const list = staffListFor(staff, g);
+        const idx = list.indexOf(slotP.id);
+        if (idx < 0) return;
+        removeFromStaff(staff, p.id);
+        staffListFor(staff, g)[idx] = p.id;
+        syncStaffBullpen(staff);
         if (staff.rotation.length) lu.startingPitcherId = staff.rotation[0];
         lu.mode = "manual";
-        lineupSel = null;
-        swapPending = null;
         renderAll();
-        showToast(`🔁 ${inP.name} 遞補${PITCH_ROLE_LABELS[g]}槽位，${outP.name} 轉為未編制`);
+        showToast(`🎯 ${p.name} 遞補${STAFF_GROUP_LABELS[g]}槽位；${slotP.name} 改為未編制`);
       }
       // ==================== v12：調換左右對照 ====================
       function cmpFieldsOf(p) {
@@ -2385,7 +2601,7 @@
         if (p.isPitcher) {
           const staff = lu && lu.pitchStaff;
           const g = staffGroupOfId(staff, p.id);
-          const gTxt = p.squad !== "FIRST" ? "二軍" : g === "SP" ? "先發輪值" : g === "RP" ? "中繼組" : g === "CL" ? "救援・終結者" : "一軍未編制";
+          const gTxt = p.squad !== "FIRST" ? "二軍" : (STAFF_GROUP_LABELS[g] || "一軍未編制");
           return `${p.age}歲・${gTxt}`;
         }
         const inOrder = lu && lu.battingOrder.some(e => e.playerId === p.id);
@@ -2484,6 +2700,8 @@
         const lu = ensureLineup();
         const byId = luRosterById();
         swapPending = null;
+        // 投手編制類調換執行後清除選取（replace 保留選取供滿額擋下時重試，沿用 v12 行為）
+        if (pd.type === "staffSwap" || pd.type === "farmStaff" || pd.type === "takeSlot" || pd.type === "aceSwap") lineupSel = null;
         if (pd.type === "swapField") {
           const a = pd.aIdx, b = pd.bIdx;
           if (lu && lu.battingOrder[a] && lu.battingOrder[b]) {
@@ -2531,38 +2749,93 @@
       // v11：把投手移出編制（轉一軍未編制）
       function luUnassignPitcher(p) {
         const lu = ensureLineup();
-        if (!lu || !p) return;
-        const staff = lu.pitchStaff;
-        if (!staff) return;
-        staff.rotation = staff.rotation.filter(id => id !== p.id);
-        staff.bullpen = staff.bullpen.filter(id => id !== p.id);
-        staff.closers = staff.closers.filter(id => id !== p.id);
-        if (staff.rotation.length) lu.startingPitcherId = staff.rotation[0];
+        if (!lu || !p || !lu.pitchStaff) return;
+        removeFromStaff(lu.pitchStaff, p.id);
+        if (lu.pitchStaff.rotation.length) lu.startingPitcherId = lu.pitchStaff.rotation[0];
         lu.mode = "manual";
-        lineupSel = null;
         renderAll();
-        showToast(`⚾ ${p.name} 已移出編制（一軍未編制）`);
+        showToast(`⚪ ${p.name} 移出投手編制（比賽不登板）`);
       }
       // v9：兩位投手互換組別（輪值人數不變）
       function luSwapPitcherGroups(a, b) {
         const lu = ensureLineup();
-        if (!lu || !a || !b || a.id === b.id) return;
+        if (!lu || !a || !b || !lu.pitchStaff) return;
         const staff = lu.pitchStaff;
-        if (!staff) return;
-        const groupOf = (id) => staff.rotation.includes(id) ? "SP" : staff.bullpen.includes(id) ? "RP" : staff.closers.includes(id) ? "CL" : null;
-        const ga = groupOf(a.id), gb = groupOf(b.id);
-        if (!ga || !gb || ga === gb) { lineupSel = null; renderAll(); return; }
-        const listFor = (g) => g === "SP" ? staff.rotation : g === "RP" ? staff.bullpen : staff.closers;
-        const la = listFor(ga), lb = listFor(gb);
-        la[la.indexOf(a.id)] = b.id;
-        lb[lb.indexOf(b.id)] = a.id;
+        const ga = staffGroupOfId(staff, a.id);
+        const gb = staffGroupOfId(staff, b.id);
+        if (!ga || !gb || ga === gb) return;
+        const listA = staffListFor(staff, ga);
+        const listB = staffListFor(staff, gb);
+        listA[listA.indexOf(a.id)] = b.id;
+        listB[listB.indexOf(b.id)] = a.id;
+        syncStaffBullpen(staff);
         if (staff.rotation.length) lu.startingPitcherId = staff.rotation[0];
         lu.mode = "manual";
-        lineupSel = null;
         renderAll();
-        showToast(`🔁 ${a.name}（${PITCH_ROLE_LABELS[ga]}組）⇄ ${b.name}（${PITCH_ROLE_LABELS[gb]}組）`);
+        showToast(`🔁 ${a.name}（${STAFF_GROUP_LABELS[ga]}）⇄ ${b.name}（${STAFF_GROUP_LABELS[gb]}）`);
       }
 
+      // ==================== v13：球員卡 OVR 與卡面 ====================
+      // 綜合評分 OVR（40–99）：野手＝打擊（巧打.55＋力量.45）45%＋守備複合（守備.5＋接球.3＋肩力.2）30%
+      //   ＋速度 15%＋肩力 10%，raw×1.08＋6；投手＝控球 45%＋球速換算（最速−120）×1.4 佔 35%＋體力 20%，raw×1.12＋10。
+      // 分級卡框：金框 SSR ≥84／銀框 SR 77–83／銅框 R 70–76／灰框 N <70（依現行能力分布校準）。
+      function playerOVR(p) {
+        if (!p) return 0;
+        let raw, ovr;
+        if (p.isPitcher) {
+          raw = (Number(p.control) || 55) * 0.45 + ((Number(p.maxSpeed) || 145) - 120) * 1.4 * 0.35 + (Number(p.stamina) || 55) * 0.20;
+          ovr = Math.round(raw * 1.12 + 10);
+        } else {
+          const bat = (Number(p.contact) || 55) * 0.55 + (Number(p.power) || 55) * 0.45;
+          const def = (Number(p.fielding) || 55) * 0.5 + (Number(p.catching) || 55) * 0.3 + (Number(p.arm) || 55) * 0.2;
+          raw = bat * 0.45 + def * 0.30 + (Number(p.speed) || 55) * 0.15 + (Number(p.arm) || 55) * 0.10;
+          ovr = Math.round(raw * 1.08 + 6);
+        }
+        return Math.max(40, Math.min(99, ovr));
+      }
+      function ovrTier(ovr) {
+        if (ovr >= 84) return { cls: "tier-gold", label: "SSR" };
+        if (ovr >= 77) return { cls: "tier-silver", label: "SR" };
+        if (ovr >= 70) return { cls: "tier-bronze", label: "R" };
+        return { cls: "tier-gray", label: "N" };
+      }
+      function pcHash(id) {
+        let h = 0;
+        const s = String(id || "");
+        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+        return h;
+      }
+      // 直式球員卡：左上 OVR 大字＋守位／角色、右上分級（或打順棒次圓牌）、中央 Q 版公仔
+      // （沿用實況公仔風格：膚色依 id 決定性選取、球衣背號依 id 決定性 1–99）、姓名牌、關鍵數值小字。
+      // opts: attrs / sel / cls / posLabel / slotLabel / nonNative / orderNo / extraBadge；p=null 顯示空缺卡。
+      function pcardHtml(p, opts) {
+        opts = opts || {};
+        const attrs = opts.attrs || "";
+        if (!p) {
+          return `<div class="pcard pc-empty ${opts.cls || ""}" ${attrs}><div class="pc-empty-mark">＋</div><div class="pc-empty-txt">空缺</div>${opts.slotLabel ? `<div class="pc-slot">${esc(opts.slotLabel)}</div>` : ""}</div>`;
+        }
+        const ovr = playerOVR(p);
+        const tier = ovrTier(ovr);
+        const hash = pcHash(p.id);
+        const skin = LIVE_SKIN_TONES[hash % LIVE_SKIN_TONES.length];
+        const jerseyNo = (hash % 99) + 1;
+        const teamColor = "#2563eb";
+        const posTxt = opts.posLabel || (p.isPitcher ? pitchRoleOf(p) : (p.pos || ""));
+        const statsTxt = p.isPitcher
+          ? `速${p.maxSpeed || "-"} 控${p.control || "-"} 體${p.stamina || "-"}`
+          : `打${p.contact || "-"} 力${p.power || "-"} 守${p.fielding || "-"}`;
+        const badges = `${opts.nonNative ? `<span title="非本職守位">⚠️</span>` : ""}${p.injuredWeeks > 0 ? `<span title="傷兵">🩹</span>` : ""}${p.isForeign ? `<span title="洋將">🌎</span>` : ""}${opts.extraBadge || ""}`;
+        return `<div class="pcard ${tier.cls}${opts.sel ? " sel" : ""} ${opts.cls || ""}" ${attrs}>
+          <span class="pc-ovr">${ovr}</span>
+          <span class="pc-pos">${esc(posTxt)}</span>
+          ${opts.orderNo ? `<span class="pc-order">${opts.orderNo}棒</span>` : `<span class="pc-tier">${tier.label}</span>`}
+          <span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:${teamColor};"></i></span><span class="pc-body" style="background:${teamColor};">${jerseyNo}</span></span>
+          <div class="pc-name">${esc(p.name)}${badges ? `<span class="pc-badges">${badges}</span>` : ""}</div>
+          <div class="pc-stats">${statsTxt}</div>
+          ${opts.slotLabel ? `<div class="pc-slot">${esc(opts.slotLabel)}</div>` : ""}
+          <span class="pc-info" data-pcard="${p.id}" title="球員資訊">📊</span>
+        </div>`;
+      }
       function renderLineupCard() {
         if (lineupView === "list") {
           return `
@@ -2575,6 +2848,9 @@
         return renderLineupFieldCard();
       }
 
+      // v13：一軍陣容卡片式編成——打者（鑽石佈局＋板凳列）／投手（先發橫排＋牛棚四欄）／二軍 三分頁。
+      // 三面板全渲染進 DOM、非作用中 display:none；分頁由 lineupSeg 推導（bench→打者、pitchers→投手、farm→二軍），
+      // 選取狀態跨分頁保留；data-lu-list 只出現在作用中分頁的卡片上（維持既有點選委派語意）。
       function renderLineupFieldCard() {
         const lu = ensureLineup();
         const me = state.teams.SEAGULLS;
@@ -2584,145 +2860,153 @@
         const farmN = me.roster.filter(p => p.squad === "FARM").length;
         const forN = me.roster.filter(p => p.isForeign).length;
         const inOrderIds = new Set(lu.battingOrder.map(e => e.playerId));
-
-        const cardFor = (e, idx) => {
-          const p = byId[e.playerId];
-          if (!p) return "";
-          const xy = LU_POS_XY[e.position] || [200, 150];
-          const x = xy[0], y = xy[1];
-          const sel = lineupSel && lineupSel.kind === "field" && lineupSel.idx === idx;
-          const nonNative = e.position !== "DH" && p.pos !== e.position;
-          const inj = (p.injured || p.isInjured) ? " 🩹" : "";
-          const inner = lineupMode === "batting" ? `
-              <circle cx="${x - 29}" cy="${y}" r="10.5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.4"/>
-              <text x="${x - 29}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="900" fill="#451a03">${idx + 1}</text>
-              <text x="${x + 5}" y="${y - 2}" text-anchor="middle" font-size="11" font-weight="900" fill="#ffffff">${esc(p.name)}${inj}</text>
-              <text x="${x + 5}" y="${y + 11}" text-anchor="middle" font-size="8.5" fill="#bae6fd">${e.position}・打${p.contact} 力${p.power}</text>`
-            : `
-              <text x="${x}" y="${y - 3}" text-anchor="middle" font-size="11.5" font-weight="900" fill="#ffffff">${esc(p.name)}${inj}</text>
-              <text x="${x}" y="${y + 10}" text-anchor="middle" font-size="8.5" fill="#bae6fd">${e.position}・打${p.contact} 力${p.power} 守${p.fielding}</text>
-              ${nonNative ? `<text x="${x + 31}" y="${y - 6}" font-size="10">⚠️</text>` : ""}`;
-          return `
-            <g class="lu-card${sel ? " sel" : ""}" data-lu-card="${idx}" style="cursor:pointer;">
-              <rect x="${x - 41}" y="${y - 18}" width="82" height="36" rx="8" fill="#0b1c30" stroke="${sel ? "#fbbf24" : "rgba(255,255,255,0.45)"}" stroke-width="${sel ? 2.6 : 1.1}"/>
-              ${inner}
-            </g>`;
-        };
-        const emptyFor = (pos) => {
-          const xy = LU_POS_XY[pos]; const x = xy[0], y = xy[1];
-          return `
-            <g opacity="0.6">
-              <rect x="${x - 41}" y="${y - 18}" width="82" height="36" rx="8" fill="rgba(2,24,12,0.4)" stroke="#ffffff" stroke-width="1" stroke-dasharray="4 3"/>
-              <text x="${x}" y="${y + 3}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#dcfce7">${pos}（空缺）</text>
-            </g>`;
-        };
-        const presentPos = new Set(lu.battingOrder.map(e => e.position));
-        const emptySlots = LINEUP_POSITIONS.filter(pos => !presentPos.has(pos)).map(emptyFor).join("");
-
-        const sp = byId[lu.startingPitcherId];
-        const spSel = lineupSel && lineupSel.kind === "sp";
-        const spCard = `
-          <g class="lu-card${spSel ? " sel" : ""}" data-lu-sp="1" style="cursor:pointer;">
-            <rect x="155" y="174" width="90" height="36" rx="8" fill="#0b1c30" stroke="${spSel ? "#fbbf24" : "rgba(125,211,252,0.7)"}" stroke-width="${spSel ? 2.6 : 1.3}"/>
-            ${sp ? `
-              <text x="200" y="189" text-anchor="middle" font-size="11.5" font-weight="900" fill="#ffffff">${esc(sp.name)}${(sp.injured || sp.isInjured) ? " 🩹" : ""}</text>
-              <text x="200" y="202" text-anchor="middle" font-size="8.5" fill="#fde047">輪值王牌${pitchRoleOf(sp) !== "SP" ? "⚠️" : ""}・速${sp.maxSpeed} 控${sp.control} 體${sp.stamina}</text>`
-            : `<text x="200" y="196" text-anchor="middle" font-size="10" font-weight="900" fill="#fda4af">⚠️ 無先發投手</text>`}
-          </g>`;
-
-        // ---- 名單區 ----
+        const tab = lineupSeg === "pitchers" ? "pit" : lineupSeg === "farm" ? "farm" : "bat";
+        const staff = lu.pitchStaff || { rotation: [], bullpen: [], setup: [], long: [], behind: [], closers: [] };
+        const staffGroupOf = (id) => staffGroupOfId(staff, id);
+        const selPid = lineupSel && (lineupSel.kind === "list" || lineupSel.kind === "staff") ? lineupSel.pid : null;
         const sortF = (a, b) => lineupBattingScore(b) - lineupBattingScore(a);
         const sortP = (a, b) => lineupPitcherScore(b) - lineupPitcherScore(a);
-        const benchF = me.roster.filter(p => p.squad === "FIRST" && !p.isPitcher && !p.isOB && !inOrderIds.has(p.id)).sort(sortF);
-        const benchP = me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB && p.id !== lu.startingPitcherId).sort(sortP);
-        const farmF = me.roster.filter(p => p.squad === "FARM" && !p.isPitcher && !p.isOB).sort(sortF);
-        const farmP = me.roster.filter(p => p.squad === "FARM" && p.isPitcher && !p.isOB).sort(sortP);
-        const allP = [...me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB).sort(sortP),
-                      ...me.roster.filter(p => p.squad === "FARM" && p.isPitcher && !p.isOB).sort(sortP)];
-        const segLists = {
-          bench: [...benchF, ...benchP],
-          farm: [...farmF, ...farmP],
-          pitchers: allP
+
+        // ---- 打者分頁：守備位置鑽石佈局＋板凳列 ----
+        const SLOT_XY = { LF: [15, 13.5], CF: [50, 11.5], RF: [85, 13.5], SS: [33, 37], "2B": [67, 37], "3B": [13, 60], "1B": [87, 60], C: [36, 84.5], DH: [64, 84.5] };
+        const SLOT_LABEL = { LF: "左翼手", CF: "中堅手", RF: "右翼手", SS: "游擊手", "2B": "二壘手", "3B": "三壘手", "1B": "一壘手", C: "捕手", DH: "DH" };
+        const slotHtml = (pos) => {
+          const xy = SLOT_XY[pos];
+          const label = `<span class="lu-slot-label">${SLOT_LABEL[pos]}</span>`;
+          const idx = lu.battingOrder.findIndex(e => e.position === pos);
+          if (idx < 0) {
+            return `<div class="lu-slot" style="left:${xy[0]}%;top:${xy[1]}%;">${label}${pcardHtml(null, {})}</div>`;
+          }
+          const p = byId[lu.battingOrder[idx].playerId];
+          const sel = !!(lineupSel && lineupSel.kind === "field" && lineupSel.idx === idx);
+          return `<div class="lu-slot" style="left:${xy[0]}%;top:${xy[1]}%;">${label}${pcardHtml(p, {
+            attrs: `data-lu-card="${idx}"`, sel, posLabel: pos,
+            nonNative: pos !== "DH" && !!p && p.pos !== pos,
+            orderNo: lineupMode === "batting" ? idx + 1 : 0
+          })}</div>`;
         };
-        const segCounts = { bench: segLists.bench.length, farm: segLists.farm.length, pitchers: segLists.pitchers.length };
-        // v9：投手三組編成面板（先發輪值／中繼／救援）
-        const staff = lu.pitchStaff || { rotation: [], bullpen: [], closers: [] };
-        const staffGroupOf = (id) => staff.rotation.includes(id) ? "SP" : staff.bullpen.includes(id) ? "RP" : staff.closers.includes(id) ? "CL" : null;
-        const staffRow = (pid, slotLabel, groupCtx) => {
+        const sp = byId[lu.startingPitcherId];
+        const aceSel = !!((lineupSel && lineupSel.kind === "sp") || (sp && selPid === sp.id));
+        const aceHtml = `
+          <div class="lu-slot" style="left:50%;top:60%;">
+            <span class="lu-slot-label" style="background:#92400e;">投手・王牌</span>
+            ${sp ? pcardHtml(sp, { attrs: tab === "bat" ? `data-lu-sp="1"` : "", sel: aceSel, posLabel: "SP", slotLabel: pitchRoleOf(sp) !== "SP" ? "⚠️ 非先發本職" : "先發輪值 1" })
+              : `<div class="pcard pc-empty" ${tab === "bat" ? `data-lu-sp="1"` : ""}><div class="pc-empty-mark">⚠️</div><div class="pc-empty-txt">無先發投手</div></div>`}
+          </div>`;
+        const benchF = me.roster.filter(p => p.squad === "FIRST" && !p.isPitcher && !p.isOB && !inOrderIds.has(p.id)).sort(sortF);
+        const benchHtml = benchF.length
+          ? benchF.map(p => pcardHtml(p, { attrs: tab === "bat" ? `data-lu-list="${p.id}"` : "", sel: selPid === p.id })).join("")
+          : `<div class="lu-empty-note">（一軍板凳目前沒有野手）</div>`;
+        const batPanel = `
+          <div ${tab !== "bat" ? `style="display:none;"` : ""}>
+            <div class="lu-field-wrap lu-diamond">
+              <svg class="dia-lines" viewBox="0 0 400 450" preserveAspectRatio="none" aria-hidden="true">
+                <polygon points="200,392 292,300 200,208 108,300" fill="rgba(255,255,255,0.35)" stroke="#94a3b8" stroke-width="2"/>
+                <line x1="200" y1="392" x2="36" y2="80" stroke="#cbd5e1" stroke-width="2"/>
+                <line x1="200" y1="392" x2="364" y2="80" stroke="#cbd5e1" stroke-width="2"/>
+                <path d="M36,80 Q200,6 364,80" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+                <circle cx="200" cy="300" r="17" fill="rgba(255,255,255,0.5)" stroke="#94a3b8" stroke-width="2"/>
+                <circle cx="200" cy="392" r="5" fill="#64748b"/>
+                <circle cx="292" cy="300" r="4" fill="#64748b"/>
+                <circle cx="200" cy="208" r="4" fill="#64748b"/>
+                <circle cx="108" cy="300" r="4" fill="#64748b"/>
+              </svg>
+              ${LINEUP_POSITIONS.map(slotHtml).join("")}
+              ${aceHtml}
+            </div>
+            ${lu.battingOrder.length < 9 ? `<div class="lu-warn">⚠️ 一軍野手不足 9 人，目前打序 ${lu.battingOrder.length} 人，請升上一軍野手補齊。</div>` : ""}
+            <div class="lu-sec-label">🪑 板凳（一軍野手 ${benchF.length} 人）</div>
+            <div class="lu-bench">${benchHtml}</div>
+          </div>`;
+
+        // ---- 投手分頁：先發 1–5 橫排＋牛棚四欄（布局／長中繼／落後登板／終結者） ----
+        const staffCard = (pid, slotLabel, groupCtx, extraCls) => {
           const p = byId[pid];
           if (!p) return "";
-          const sel = lineupSel && lineupSel.kind === "staff" && lineupSel.pid === pid;
-          const role = pitchRoleOf(p);
-          const mismatch = groupCtx !== "NONE" && role && role !== staffGroupOf(pid);
-          return `
-            <div class="lu-row${sel ? " sel" : ""}" data-lu-staff="${pid}">
-              <span class="lu-pos">${slotLabel || "P"}</span>
-              <span class="lu-name">${esc(p.name)} ${pitchRoleTag(p)}${mismatch ? `<span class="lu-tag" style="background:#7f1d1d;color:#fecaca;">⚠️非本職</span>` : ""}</span>
-              <span class="lu-stat">${p.age}歲・速${p.maxSpeed} 控${p.control} 體${p.stamina}</span>
-              <span class="lu-pcard" data-pcard="${p.id}" title="查看能力與成績">📊</span>
-            </div>`;
+          const nativeRole = groupCtx === "SU" || groupCtx === "LR" || groupCtx === "BH" ? "RP" : groupCtx;
+          const mismatch = groupCtx && groupCtx !== "NONE" && pitchRoleOf(p) !== nativeRole;
+          const isAce = pid === staff.rotation[0] && tab === "pit";
+          return pcardHtml(p, {
+            attrs: `data-lu-staff="${pid}"${tab === "pit" ? ` data-lu-list="${pid}"` : ""}${isAce ? ` data-lu-sp="1"` : ""}`,
+            sel: selPid === pid, cls: extraCls || "", slotLabel,
+            extraBadge: mismatch ? `<span title="非體力本職">⚠️</span>` : ""
+          });
         };
-        const staffGroupHtml = (g, title, ids, cap, slotPrefix) => `
-          <div style="background:#081220;border:1px solid #1e293b;border-radius:9px;padding:6px;">
-            <div data-lu-group="${g}" style="font-weight:900;color:#7dd3fc;font-size:12px;cursor:pointer;padding:2px 4px;">${title} <span style="color:#64748b;font-weight:700;font-size:10px;">（點標題＝把選取投手編入此組）</span></div>
-            ${ids.map((id, i) => staffRow(id, slotPrefix ? `${slotPrefix}${cap > 1 ? i + 1 : ""}` : null, g)).join("")}
-            ${Array.from({ length: Math.max(0, cap - ids.length) }, () => `<div class="lu-row" data-lu-group="${g}" style="opacity:.6;justify-content:center;border-style:dashed;">＋ 空缺（點此編入選取的投手）</div>`).join("")}
+        const emptyStaffCard = (g, label) => pcardHtml(null, { attrs: `data-lu-group="${g}"`, slotLabel: label });
+        const spCards = [];
+        for (let k = 0; k < STAFF_CAPS.SP; k++) {
+          spCards.push(staff.rotation[k]
+            ? staffCard(staff.rotation[k], `先發 ${k + 1}`, "SP")
+            : emptyStaffCard("SP", `先發 ${k + 1}`));
+        }
+        const subCol = (g, title, ids) => `
+          <div class="lu-bp-col">
+            <div class="lu-group-head" data-lu-group="${g}">${title}<small>${ids.length}/${STAFF_CAPS[g]}</small></div>
+            ${[0, 1].map(k => ids[k] ? staffCard(ids[k], STAFF_GROUP_LABELS[g], g) : emptyStaffCard(g, STAFF_GROUP_LABELS[g])).join("")}
           </div>`;
-        const unslottedP = me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB && !staffGroupOf(p.id))
-          .sort((a, b) => lineupPitcherScore(b) - lineupPitcherScore(a));
-        const staffPanelHtml = `
-          <div style="font-size:10.5px;color:#94a3b8;margin-bottom:4px;">一軍投手定額編制共 12 人（先發 5／中繼 6／救援 1）；比賽只用編制內投手接力，二軍與未編制投手不登板。</div>
-          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;">
-            ${staffGroupHtml("SP", `🟠 先發輪值（${staff.rotation.length}/${STAFF_CAPS.SP}）`, staff.rotation, STAFF_CAPS.SP, "先")}
-            ${staffGroupHtml("RP", `🔵 中繼群（${staff.bullpen.length}/${STAFF_CAPS.RP}）`, staff.bullpen, STAFF_CAPS.RP, "中")}
-            ${staffGroupHtml("CL", `🔴 救援・終結者（${staff.closers.length}/${STAFF_CAPS.CL}）`, staff.closers, STAFF_CAPS.CL, "終結者")}
+        const unslottedP = me.roster.filter(p => p.squad === "FIRST" && p.isPitcher && !p.isOB && !staffGroupOf(p.id)).sort(sortP);
+        const pitPanel = `
+          <div ${tab !== "pit" ? `style="display:none;"` : ""}>
+            <div class="lu-group-head" data-lu-group="SP">🟠 先發投手（${staff.rotation.length}/${STAFF_CAPS.SP}）<small>點標題＝編入選取投手</small></div>
+            <div class="lu-sp-row">${spCards.join("")}</div>
+            <div class="lu-group-head" data-lu-group="RP">🔵 牛棚・中繼群（${(staff.bullpen || []).length}/${STAFF_CAPS.RP}）<small>點標題＝編入有空缺的欄位</small></div>
+            <div class="lu-bullpen">
+              ${subCol("SU", "🛡️ 布局投手", staff.setup || [])}
+              ${subCol("LR", "🧱 長中繼", staff.long || [])}
+              ${subCol("BH", "🌧️ 落後登板", staff.behind || [])}
+              <div class="lu-bp-col lu-closer-col">
+                <div class="lu-group-head closer" data-lu-group="CL">🔴 終結者<small>${staff.closers.length}/${STAFF_CAPS.CL}</small></div>
+                ${staff.closers[0] ? staffCard(staff.closers[0], "救援・終結者", "CL", "pc-closer") : emptyStaffCard("CL", "救援・終結者")}
+              </div>
+            </div>
             ${unslottedP.length ? `
-            <div style="background:#0a1420;border:1px dashed #334155;border-radius:9px;padding:6px;">
-              <div style="font-weight:900;color:#94a3b8;font-size:12px;padding:2px 4px;">⚪ 一軍未編制（${unslottedP.length} 人，比賽不登板）</div>
-              ${unslottedP.map(p => staffRow(p.id, "未", "NONE")).join("")}
-            </div>` : ""}
+              <div class="lu-sec-label">⚪ 一軍未編制投手（${unslottedP.length} 人，比賽不登板）</div>
+              <div class="lu-bench">${unslottedP.map(p => staffCard(p.id, "未編制", "NONE")).join("")}</div>` : ""}
+            <div class="lu-note">一軍投手定額 12 人（先發 5／中繼 6＝布局 2＋長中繼 2＋落後登板 2／救援 1）；比賽只用編制內投手依情境接力：領先後段布局投手把關、先發早退長中繼接力、落後多分落後登板消耗局數、救援情境終結者收尾記 SV。點兩張卡調換欄位；點欄位標題或空缺卡編入選取投手。</div>
           </div>`;
-        const rowFor = (p) => {
-          const sel = lineupSel && lineupSel.kind === "list" && lineupSel.pid === p.id;
-          const stat = p.isPitcher ? `速${p.maxSpeed} 控${p.control} 體${p.stamina}` : `打${p.contact} 力${p.power} 守${p.fielding} 走${p.speed}`;
-          const tags = [
-            p.id === lu.startingPitcherId ? `<span class="lu-tag" style="background:#92400e;color:#fde047;">先發投手</span>` : "",
-            p.isPitcher ? pitchRoleTag(p) : "",
-            p.isPitcher && staffGroupOf(p.id) ? `<span class="lu-tag" style="background:#1e3a5f;color:#bae6fd;">${staffGroupOf(p.id) === "SP" ? "輪值" : staffGroupOf(p.id) === "RP" ? "中繼" : "救援・終結者"}組</span>` : "",
-            p.isPitcher && p.squad === "FIRST" && !staffGroupOf(p.id) ? `<span class="lu-tag" style="background:#334155;color:#cbd5e1;">未編制</span>` : "",
-            inOrderIds.has(p.id) ? `<span class="lu-tag" style="background:#065f46;color:#a7f3d0;">先發</span>` : "",
-            p.isForeign ? `<span class="lu-tag" style="background:#7e22ce;color:#fff;">洋將</span>` : "",
-            lineupSeg === "pitchers" ? `<span class="lu-tag" style="background:#334155;color:#e2e8f0;">${p.squad === "FIRST" ? "一軍" : "二軍"}</span>` : "",
-            (p.injured || p.isInjured) ? `<span class="lu-tag" style="background:#7f1d1d;color:#fecaca;">傷兵</span>` : ""
-          ].join("");
-          return `
-            <div class="lu-row${sel ? " sel" : ""}" data-lu-list="${p.id}">
-              <span class="lu-pos">${p.pos}</span>
-              <span class="lu-name">${esc(p.name)}${tags}</span>
-              <span class="lu-stat">${p.age}歲・${stat}</span>
-              <span class="lu-pcard" data-pcard="${p.id}" title="查看能力與成績">📊</span>
-            </div>`;
-        };
-        const rows = segLists[lineupSeg].map(rowFor).join("") ||
-          `<div style="color:#94a3b8;font-size:11px;padding:10px;text-align:center;">（此區目前沒有球員）</div>`;
+
+        // ---- 二軍分頁 ----
+        const farmF = me.roster.filter(p => p.squad === "FARM" && !p.isPitcher && !p.isOB).sort(sortF);
+        const farmP = me.roster.filter(p => p.squad === "FARM" && p.isPitcher && !p.isOB).sort(sortP);
+        const farmCard = (p) => pcardHtml(p, { attrs: tab === "farm" ? `data-lu-list="${p.id}"` : "", sel: selPid === p.id });
+        const farmPanel = `
+          <div ${tab !== "farm" ? `style="display:none;"` : ""}>
+            <div class="lu-sec-label">🌱 二軍野手（${farmF.length} 人）——點選後再點一軍球員卡互換升降</div>
+            <div class="lu-farm-grid">${farmF.map(farmCard).join("") || `<div class="lu-empty-note">（沒有二軍野手）</div>`}</div>
+            <div class="lu-sec-label">🎯 二軍投手（${farmP.length} 人）——點選後再點一軍投手卡互換遞補</div>
+            <div class="lu-farm-grid">${farmP.map(farmCard).join("") || `<div class="lu-empty-note">（沒有二軍投手）</div>`}</div>
+          </div>`;
+
+        // ---- 球團綜合戰力 OVR ----
+        const orderOVR = lu.battingOrder.map(e => byId[e.playerId]).filter(Boolean).map(playerOVR);
+        const staffOVR = [...staff.rotation, ...(staff.bullpen || []), ...staff.closers]
+          .map(id => byId[id]).filter(Boolean).map(playerOVR);
+        const sum = a => a.reduce((s, x) => s + x, 0);
+        const avg = a => a.length ? Math.round(sum(a) / a.length * 10) / 10 : 0;
+        const teamOVR = sum(orderOVR) + sum(staffOVR);
 
         let hint;
-        if (!lineupSel) {
-          hint = lineupMode === "defense"
-            ? "💡 點場上卡片選取 → 再點另一張卡<b>交換守位</b>；或先點下方名單球員 → 再點場上卡片<b>替換先發</b>。調換前會在上方左右對照兩人能力，確定才執行。"
-            : "💡 打順模式：點兩張場上卡片<b>交換棒次</b>；或先點名單球員 → 再點場上卡片替換先發。名單中點兩位不同軍球員可<b>互換一二軍</b>（皆先對照確認）。";
+        if (swapPending) {
+          hint = "⚖️ 已選定換上人選，請在上方對照面板按「✔ 確定調換」執行，或「✕ 取消」放棄；改點其他人選可更新右側對照。";
+        } else if (!lineupSel) {
+          hint = tab === "pit"
+            ? "👆 點投手卡選取，再點另一張卡（或欄位標題／空缺卡）調換——調換前會顯示左右對照確認。切到「二軍」分頁可選二軍投手遞補。"
+            : tab === "farm"
+              ? "👆 點二軍球員卡選取，再切回「打者／投手」分頁點一軍球員卡互換升降（調換前顯示左右對照確認）。"
+              : lineupMode === "defense"
+                ? "👆 點球員卡選取，再點另一守位卡交換守位；點板凳卡替換先發；點中央王牌卡換先發投手（調換前顯示左右對照確認）。"
+                : "🔢 打擊順序模式：卡面橘色圓牌為棒次，點兩張卡交換棒次（調換前顯示左右對照確認）。";
         } else if (lineupSel.kind === "field") {
           const e = lu.battingOrder[lineupSel.idx];
           const p = e && byId[e.playerId];
-          hint = `🎯 已選取 <b>${p ? esc(p.name) : ""}（${e ? e.position : ""}）</b>：點另一張場上卡片${lineupMode === "defense" ? "交換守位" : "交換棒次"}，或點名單球員替換他（先在上方對照，確定才調換）。`;
+          hint = `✅ 已選 ${p ? p.name : ""}（${e ? LINEUP_POS_LABELS[e.position] : ""}）：再點另一守位卡${lineupMode === "batting" ? "交換棒次" : "交換守位"}，或點板凳／二軍野手卡替換他。`;
         } else if (lineupSel.kind === "sp") {
-          hint = "🎯 已選取 <b>先發投手</b>：點「投手群」名單中的投手更換先發。";
-        } else if (lineupSel.kind === "staff") {
-          const p = byId[lineupSel.pid];
-          hint = `🎯 已選取投手 <b>${p ? esc(p.name) : ""}（${p ? PITCH_ROLE_LABELS[pitchRoleOf(p)] || "" : ""}）</b>：點組別標題編入該組／點另一位投手先對照再確定互換／點投手丘設為輪值王牌。`;
+          hint = `✅ 已選王牌先發 ${sp ? sp.name : ""}：切到「投手」分頁點輪值／牛棚投手卡與他互換，或點二軍投手卡遞補王牌。`;
         } else {
           const p = byId[lineupSel.pid];
-          hint = `🎯 已選取 <b>${p ? esc(p.name) : ""}（${p ? (p.squad === "FIRST" ? "一軍" : "二軍") : ""}）</b>：點場上卡片替換先發／點投手丘換先發投手／點另一位名單球員互換一二軍。`;
+          hint = p && p.isPitcher
+            ? `✅ 已選投手 ${p.name}：點另一張投手卡調換欄位、點欄位標題或空缺卡編入該欄，或點二軍投手卡互換升降。`
+            : `✅ 已選 ${p ? p.name : ""}：點場上守位卡換他上場（被換下者回板凳／下放二軍），或點另一名單球員互換升降。`;
         }
 
         return `
@@ -2731,52 +3015,30 @@
               <span>一軍 <b>${firstN}/28</b>・二軍 <b>${farmN}/32</b>・總編制 <b>${me.roster.length}/60</b>・洋將 <b>${forN}/4</b></span>
               <span>打擊 <b>${ratings.batting}</b>・守備 <b>${ratings.defense}</b>・綜合 <b>${ratings.overall}</b></span>
             </div>
-            ${renderSwapCompareHtml()}
+            <div class="lu-tabs">
+              <button type="button" class="lu-tab ${tab === "bat" ? "on" : ""}" data-lu-seg="bench">⚾ 打者</button>
+              <button type="button" class="lu-tab ${tab === "pit" ? "on" : ""}" data-lu-seg="pitchers">🎯 投手</button>
+              <button type="button" class="lu-tab ${tab === "farm" ? "on" : ""}" data-lu-seg="farm">🌱 二軍</button>
+              <button type="button" class="lu-tab lu-tab-list" data-lu-view="list">📋 列表</button>
+            </div>
             <div class="lu-ctrls">
               <button type="button" class="lu-mbtn ${lineupMode === "defense" ? "on" : ""}" data-lu-mode="defense">🛡️ 守備編成</button>
               <button type="button" class="lu-mbtn ${lineupMode === "batting" ? "on" : ""}" data-lu-mode="batting">🔢 打擊順序</button>
-              <button type="button" class="lu-mbtn" id="btn-lineup-auto-defense" style="background:#065f46;color:#ecfdf5;border-color:#34d399;">🛡️ 守備優先自動</button>
-              <button type="button" class="lu-mbtn gold" id="btn-lineup-auto-batting">🔥 打擊優先自動</button>
-              <button type="button" class="lu-mbtn" data-lu-view="list">📋 列表</button>
+              <button type="button" class="lu-mbtn lu-auto-sub" id="btn-lineup-auto-defense">⚡ 守備優先自動</button>
+              <button type="button" class="lu-mbtn lu-auto-yellow" id="btn-lineup-auto-batting">⚡ 自動編排（打擊優先）</button>
             </div>
+            ${renderSwapCompareHtml()}
             <div class="lu-hint">${hint}</div>
-            <div class="lu-field-wrap">
-              <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet" aria-label="先發守備編成圖">
-                <defs>
-                  <linearGradient id="luGrass" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#63d471"/>
-                    <stop offset="100%" stop-color="#2f9e44"/>
-                  </linearGradient>
-                </defs>
-                <rect width="400" height="300" fill="url(#luGrass)"/>
-                <path d="M 18 128 A 205 118 0 0 1 382 128" fill="none" stroke="#14532d" stroke-width="9"/>
-                <path d="M 18 128 A 205 118 0 0 1 382 128" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="10 8" opacity="0.65"/>
-                <line x1="200" y1="240" x2="22" y2="122" stroke="#ffffff" stroke-width="2"/>
-                <line x1="200" y1="240" x2="378" y2="122" stroke="#ffffff" stroke-width="2"/>
-                <polygon points="200,242 270,172 200,102 130,172" fill="#e8a04c"/>
-                <polygon points="200,228 254,172 200,118 146,172" fill="#43b95c"/>
-                <circle cx="200" cy="192" r="11" fill="#e8a04c"/>
-                <circle cx="200" cy="240" r="8" fill="#e8a04c"/>
-                <rect x="-4.5" y="-4.5" width="9" height="9" transform="translate(270,172) rotate(45)" fill="#ffffff"/>
-                <rect x="-4.5" y="-4.5" width="9" height="9" transform="translate(200,102) rotate(45)" fill="#ffffff"/>
-                <rect x="-4.5" y="-4.5" width="9" height="9" transform="translate(130,172) rotate(45)" fill="#ffffff"/>
-                <polygon points="200,234 206,240 204,246 196,246 194,240" fill="#ffffff"/>
-                ${emptySlots}
-                ${lu.battingOrder.map(cardFor).join("")}
-                ${spCard}
-              </svg>
+            ${batPanel}
+            ${pitPanel}
+            ${farmPanel}
+            <div class="lu-ovrbar">
+              <span>球團 OVR</span><span class="big">${teamOVR.toLocaleString()}</span>
+              <span>打線均 ${avg(orderOVR)}・投手均 ${avg(staffOVR)}</span>
+              <span style="margin-left:auto;">打擊 ${ratings.batting}・守備 ${ratings.defense}・綜合 ${ratings.overall}</span>
             </div>
-            ${lu.battingOrder.length < 9 ? `<div style="font-size:10.5px;color:#fda4af;font-weight:800;">⚠️ 一軍野手不足 9 人，目前打序 ${lu.battingOrder.length} 人，請升上一軍野手補齊。</div>` : ""}
-            <div class="lu-segbar">
-              <button type="button" class="lu-segbtn ${lineupSeg === "bench" ? "on" : ""}" data-lu-seg="bench">一軍板凳 (${segCounts.bench})</button>
-              <button type="button" class="lu-segbtn ${lineupSeg === "farm" ? "on" : ""}" data-lu-seg="farm">二軍 (${segCounts.farm})</button>
-              <button type="button" class="lu-segbtn ${lineupSeg === "pitchers" ? "on" : ""}" data-lu-seg="pitchers">投手群 (${segCounts.pitchers})</button>
-            </div>
-            ${lineupSeg === "pitchers" ? staffPanelHtml : ""}
-            <div class="lu-list">${rows}</div>
           </div>`;
       }
-
       function renderLineupListCard() {
         const lu = ensureLineup();
         const me = state.teams.SEAGULLS;
@@ -2835,11 +3097,11 @@
               ${sp ? `<span style="font-size:10.5px;color:#94a3b8;">最速 ${sp.maxSpeed} · 控球 ${sp.control} · 體力 ${sp.stamina} · 角色 ${PITCH_ROLE_LABELS[pitchRoleOf(sp)]}</span>` : `<span style="color:#fda4af;font-size:11px;">⚠️ 一軍無投手</span>`}
             </div>
             <div style="background:#081220;border:1px solid #1e293b;border-radius:9px;padding:6px 7px;">
-              <div style="font-weight:900;color:#7dd3fc;">🎽 一軍投手編制（先發 5／中繼 6／救援 1，共 12 人）</div>
-              <div style="font-size:10.5px;color:#94a3b8;">角色依體力自動判定（≥68 先發・57～67 中繼・≤56 救援）；比賽只用編制內投手接力：輪值依場次輪番先發、中繼接力、救援（終結者）於後段救援情境登板記 SV。未編制與二軍投手不登板；非本職組別實戰效率可能打折。</div>
+              <div style="font-weight:900;color:#7dd3fc;">🎽 一軍投手編制（先發 5／中繼 6＝布局 2＋長中繼 2＋落後登板 2／救援 1，共 12 人）</div>
+              <div style="font-size:10.5px;color:#94a3b8;">角色依體力自動判定（≥68 先發・57～67 中繼・≤56 救援）；比賽只用編制內投手依情境接力：領先後段布局投手把關、先發早退長中繼接力、落後多分落後登板消耗局數、救援（終結者）於後段救援情境登板記 SV。未編制與二軍投手不登板；非本職組別實戰效率可能打折。</div>
               <div style="display:flex;flex-direction:column;gap:4px;">
               ${(() => {
-                const staffL = lu.pitchStaff || { rotation: [], bullpen: [], closers: [], v11: true };
+                const staffL = lu.pitchStaff || { rotation: [], bullpen: [], setup: [], long: [], behind: [], closers: [], v11: true };
                 const byIdL = {}; me.roster.forEach(p => { byIdL[p.id] = p; });
                 const groupOfL = (id) => staffGroupOfId(staffL, id);
                 const rowForP = (x) => {
@@ -2851,11 +3113,13 @@
                     <span style="font-size:10.5px;color:#94a3b8;">速${x.maxSpeed}/控${x.control}/體${x.stamina}</span>
                     <select data-lu-groupsel="${x.id}" style="${selStyle}" title="編制組別">
                       <option value="SP" ${g === "SP" ? "selected" : ""}>🟠 先發輪值（${staffL.rotation.length}/${STAFF_CAPS.SP}）</option>
-                      <option value="RP" ${g === "RP" ? "selected" : ""}>🔵 中繼群（${staffL.bullpen.length}/${STAFF_CAPS.RP}）</option>
+                      <option value="SU" ${g === "SU" ? "selected" : ""}>🛡️ 布局投手（${(staffL.setup || []).length}/${STAFF_CAPS.SU}）</option>
+                      <option value="LR" ${g === "LR" ? "selected" : ""}>🧱 長中繼（${(staffL.long || []).length}/${STAFF_CAPS.LR}）</option>
+                      <option value="BH" ${g === "BH" ? "selected" : ""}>🌧️ 落後登板（${(staffL.behind || []).length}/${STAFF_CAPS.BH}）</option>
                       <option value="CL" ${g === "CL" ? "selected" : ""}>🔴 救援・終結者（${staffL.closers.length}/${STAFF_CAPS.CL}）</option>
                       <option value="NONE" ${!g ? "selected" : ""}>⚪ 未編制</option>
                     </select>
-                    ${g && pitchRoleOf(x) !== g ? `<span style="font-size:10px;color:#fda4af;font-weight:800;">⚠️ 非本職</span>` : ""}
+                    ${g && pitchRoleOf(x) !== (g === "SU" || g === "LR" || g === "BH" ? "RP" : g) ? `<span style="font-size:10px;color:#fda4af;font-weight:800;">⚠️ 非本職</span>` : ""}
                   </div>`;
                 };
                 const grpBlock = (g, label, ids) => `
@@ -2867,14 +3131,16 @@
                 const farmPL = me.roster.filter(p => p.squad === "FARM" && p.isPitcher && !p.isOB)
                   .sort((a, b) => lineupPitcherScore(b) - lineupPitcherScore(a));
                 const firstN = me.roster.filter(p => p.squad === "FIRST").length;
-                const slottedOpts = [...staffL.rotation.map(id => [id, "先發輪值"]), ...staffL.bullpen.map(id => [id, "中繼"]), ...staffL.closers.map(id => [id, "救援・終結者"])]
+                const slottedOpts = [...staffL.rotation.map(id => [id, "先發輪值"]), ...(staffL.setup || []).map(id => [id, "布局投手"]), ...(staffL.long || []).map(id => [id, "長中繼"]), ...(staffL.behind || []).map(id => [id, "落後登板"]), ...staffL.closers.map(id => [id, "救援・終結者"])]
                   .map(([id, gl]) => byIdL[id] ? `<option value="${id}">🔁 與 ${esc(byIdL[id].name)}（${gl}）互換</option>` : "").join("");
-                const promoteOpts = firstN < 28 ? [["SP", "先發輪值"], ["RP", "中繼群"], ["CL", "救援・終結者"]]
-                  .filter(([g]) => (g === "SP" ? staffL.rotation : g === "RP" ? staffL.bullpen : staffL.closers).length < STAFF_CAPS[g])
+                const promoteOpts = firstN < 28 ? [["SP", "先發輪值"], ["SU", "布局投手"], ["LR", "長中繼"], ["BH", "落後登板"], ["CL", "救援・終結者"]]
+                  .filter(([g]) => (staffListFor(staffL, g) || []).length < STAFF_CAPS[g])
                   .map(([g, gl]) => `<option value="PROMOTE:${g}">⬆ 升一軍編入${gl}</option>`).join("") : "";
                 return `
                   ${grpBlock("SP", "🟠 先發輪值", staffL.rotation)}
-                  ${grpBlock("RP", "🔵 中繼群", staffL.bullpen)}
+                  ${grpBlock("SU", "🛡️ 布局投手", staffL.setup || [])}
+                  ${grpBlock("LR", "🧱 長中繼", staffL.long || [])}
+                  ${grpBlock("BH", "🌧️ 落後登板", staffL.behind || [])}
                   ${grpBlock("CL", "🔴 救援・終結者", staffL.closers)}
                   ${unslottedL.length ? `
                   <div style="border-top:1px solid #1e293b;padding-top:4px;margin-top:2px;">
@@ -2950,6 +3216,7 @@
       }
 
       // v9：取得球隊投手三組編制（玩家隊讀 lineup.pitchStaff；他隊依體力角色即時分組）
+      // v9/v13：取得球隊投手編制（玩家隊讀 lineup.pitchStaff 細分欄位；他隊依體力角色即時分組＋能力分派細分）
       function teamPitchGroups(team, firstPitchers) {
         const pool = (firstPitchers && firstPitchers.length)
           ? firstPitchers
@@ -2957,20 +3224,31 @@
         const byScore = (a, b) => lineupPitcherScore(b) - lineupPitcherScore(a);
         if (team.id === "SEAGULLS" && state && state.teams && state.teams.SEAGULLS === team && state.lineup && state.lineup.pitchStaff) {
           // v11：玩家隊只用一軍定額槽位（5／6／1）內投手，未編制的一軍投手與二軍投手不登板
+          const staff = state.lineup.pitchStaff;
           const byId = {}; pool.forEach(p => { byId[p.id] = p; });
-          let rotation = (state.lineup.pitchStaff.rotation || []).map(id => byId[id]).filter(Boolean);
-          let bullpen = (state.lineup.pitchStaff.bullpen || []).map(id => byId[id]).filter(Boolean);
-          let closers = (state.lineup.pitchStaff.closers || []).map(id => byId[id]).filter(Boolean);
-          if (!rotation.length && (bullpen.length || closers.length)) {
-            // 輪值全空缺時，以現有編制成員（中繼／救援）中戰力最佳者代班先發（僅模擬視圖，不改槽位）
-            const cand = [...bullpen, ...closers].sort(byScore)[0];
+          const mapIds = arr => (arr || []).map(id => byId[id]).filter(Boolean);
+          let rotation = mapIds(staff.rotation);
+          let setup = mapIds(staff.setup);
+          let long = mapIds(staff.long);
+          let behind = mapIds(staff.behind);
+          let closers = mapIds(staff.closers);
+          // bullpen 聯集中未歸欄者歸入落後登板池（資料保底）
+          mapIds(staff.bullpen).forEach(p => {
+            if (!setup.includes(p) && !long.includes(p) && !behind.includes(p)) behind.push(p);
+          });
+          if (!rotation.length && (setup.length || long.length || behind.length || closers.length)) {
+            // 輪值全空缺時，以現有編制成員中戰力最佳者代班先發（僅模擬視圖，不改槽位）
+            const cand = [...setup, ...long, ...behind, ...closers].sort(byScore)[0];
             if (cand) {
               rotation = [cand];
-              bullpen = bullpen.filter(p => p.id !== cand.id);
+              setup = setup.filter(p => p.id !== cand.id);
+              long = long.filter(p => p.id !== cand.id);
+              behind = behind.filter(p => p.id !== cand.id);
               closers = closers.filter(p => p.id !== cand.id);
             }
           }
-          if (rotation.length || bullpen.length || closers.length) return { rotation, bullpen, closers };
+          const bullpen = [...setup, ...long, ...behind];
+          if (rotation.length || bullpen.length || closers.length) return { rotation, bullpen, closers, setup, long, behind };
           // 編制全空（極端情況）才以一軍投手即時分組保底，避免無投手可用
         }
         const spRole = pool.filter(p => pitchRoleOf(p) === "SP").sort(byScore);
@@ -2980,11 +3258,10 @@
           rest.sort(byScore);
           rotation.push(rest.shift());
         }
-        return {
-          rotation,
-          bullpen: rest.filter(p => pitchRoleOf(p) !== "CL"),
-          closers: rest.filter(p => pitchRoleOf(p) === "CL")
-        };
+        const bullpen = rest.filter(p => pitchRoleOf(p) !== "CL");
+        const closers = rest.filter(p => pitchRoleOf(p) === "CL");
+        const roles = assignBullpenRoles(bullpen);
+        return { rotation, bullpen, closers, setup: roles.setup, long: roles.long, behind: roles.behind };
       }
 
       function recordRegularSeasonPlayerStats(team, teamRuns, oppRuns, won) {
@@ -3043,9 +3320,25 @@
           let remOuts = 27 - spOuts;
           let remEr = Math.max(0, totalAllowed - spEr);
           const closer = groups.closers.length ? groups.closers[(state.regularGames || 0) % groups.closers.length] : null;
-          const bpQueue = [...groups.bullpen];
+          // v13：中繼依情境選人（以最終分差＋剩餘 outs 近似登板情境）——
+          // 落後 4 分以上優先落後登板（吃局數）、領先且剩 ≤9 outs 優先布局投手、
+          // 先發早退（≤15 outs）首位中繼優先長中繼（較長預算）、其餘中段依長中繼→落後→布局接力；
+          // 救援情境（領先 1–3 分、剩 ≤6 outs）由終結者收尾（v9 SV 規則不變），人選用完自動退回其他中繼。
+          const pools = {
+            SU: [...(groups.setup || [])],
+            LR: [...(groups.long || [])],
+            BH: [...(groups.behind || [])]
+          };
+          (groups.bullpen || []).forEach(p => {
+            if (!pools.SU.includes(p) && !pools.LR.includes(p) && !pools.BH.includes(p)) pools.BH.push(p);
+          });
+          const pickFrom = (keys) => {
+            for (const k of keys) if (pools[k].length) return { p: pools[k].shift(), role: k };
+            return null;
+          };
+          let firstRelief = true;
           let guard = 0;
-          while (remOuts > 0 && guard++ < 6) {
+          while (remOuts > 0 && guard++ < 10) {
             const saveSit = won && lead >= 1 && lead <= 3;
             if (closer && saveSit && remOuts <= 6 && !used.some(u => u.p === closer)) {
               const er = Math.min(remEr, Math.random() < 0.25 && remEr > 0 ? 1 : 0);
@@ -3054,22 +3347,34 @@
               remOuts = 0;
               break;
             }
-            const rp = bpQueue.length ? bpQueue.shift() : null;
-            if (!rp) {
-              if (closer && !used.some(u => u.p === closer)) {
+            let pick = null, budget = 3;
+            if (lead <= -4) { pick = pickFrom(["BH", "LR", "SU"]); budget = randInt(3, 9); }
+            else if (lead >= 1 && remOuts <= 9) { pick = pickFrom(["SU", "LR", "BH"]); budget = randInt(3, 6); }
+            else if (firstRelief && spOuts <= 15) { pick = pickFrom(["LR", "BH", "SU"]); budget = randInt(6, 9); }
+            else { pick = pickFrom(["LR", "BH", "SU"]); budget = pick && pick.role === "LR" ? randInt(4, 7) : randInt(3, 6); }
+            if (!pick) {
+              // 中繼全用完：救援情境由終結者收尾，否則上一位投手延長投完（終結者不亂登板）
+              if (closer && saveSit && !used.some(u => u.p === closer)) {
                 used.push({ p: closer, outs: remOuts, er: remEr, so: soFor(closer, remOuts), role: "CL", w: 0, l: 0, sv: 0 });
               } else {
-                used[0].outs += remOuts;
-                used[0].er += remEr;
+                used[used.length - 1].outs += remOuts;
+                used[used.length - 1].er += remEr;
               }
               remOuts = 0;
               remEr = 0;
               break;
             }
-            const finish = remOuts <= 6 || bpQueue.length === 0;
-            const outs = finish ? remOuts : Math.min(remOuts, randInt(3, 6));
+            firstRelief = false;
+            const rp = pick.p;
+            const remaining = pools.SU.length + pools.LR.length + pools.BH.length;
+            let outs;
+            if (remOuts <= 6) outs = remOuts;
+            else if (saveSit && closer && !used.some(u => u.p === closer)) outs = Math.min(budget, remOuts - 3);
+            else outs = Math.min(budget, remOuts);
+            if (remaining === 0 && !(saveSit && closer && !used.some(u => u.p === closer))) outs = remOuts;
+            outs = Math.max(1, Math.min(outs, remOuts));
             const er = outs === remOuts ? remEr : Math.min(remEr, Math.random() < 0.3 ? 1 : 0);
-            used.push({ p: rp, outs, er, so: soFor(rp, outs), role: "RP", w: 0, l: 0, sv: 0 });
+            used.push({ p: rp, outs, er, so: soFor(rp, outs), role: pick.role, w: 0, l: 0, sv: 0 });
             remOuts -= outs;
             remEr -= er;
           }
@@ -4484,38 +4789,39 @@
           || null;
       }
 
+      // v14：球員資訊畫面（標題列背號／姓名／守位・角色／投打、★綜合評分、能力字母列、
+      // 擅長球路熱區或球路圖、守備適性鑽石圖或投手適性、特能清單）。沿用既有資料只換呈現；
+      // 背號與投打無欄位資料，以 id 決定性生成（背號與球員卡一致，純呈現不進模擬）。
+      // 選秀池／U18 遮罩沿用 v9：未調查只給基本資料＋評級帶，熱區／球路／適性／特能不洩漏；
+      // 調查 1／2 級能力數字走 scoutShownVal 誤差呈現。
+      const GRADE_COLORS = { S: "#fbbf24", A: "#f472b6", B: "#fb7185", C: "#fb923c", D: "#a3e635", E: "#4ade80", F: "#2dd4bf", G: "#94a3b8" };
+      function gradeLetterHtml(v) {
+        const g = getGrade(v);
+        return `<span class="pi-grade" style="color:${GRADE_COLORS[g]};">${g}</span>`;
+      }
+      function playerThrowsBats(p) {
+        const r = pcHash(p.id + ":tb") % 100;
+        if (r < 62) return "右投右打";
+        if (r < 82) return "右投左打";
+        if (r < 92) return "左投左打";
+        if (r < 97) return "左投右打";
+        return "右投兩打";
+      }
       function openPlayerCard(pid) {
         try {
           const p = findPlayer(pid);
           if (!p) return;
           ensurePlayerStats(p);
-          const scoutMasked = isScoutMasked(p); // v9：選秀池／U18 新人僅能依球探深度看數據
+          const scoutMasked = isScoutMasked(p);
           const scoutLvl = scoutLevelOf(p);
           const body = document.getElementById("player-modal-body");
           if (!body) return;
-
-          const bar = (lbl, val) => {
-            const v = clampNum(Number(val) || 0, 0, 99);
-            const g = getGrade(v);
-            return `
-              <div style="display:flex;align-items:center;gap:8px;background:#07101c;padding:6px 9px;border-radius:8px;border:1px solid #1e293b;">
-                <span style="width:42px;font-weight:800;color:#cbd5e1;">${lbl}</span>
-                <span class="grade-pill g-${g}">${g}</span>
-                <div style="flex:1;height:7px;background:#1e293b;border-radius:99px;overflow:hidden;">
-                  <div style="width:${v}%;height:100%;background:#fbbf24;"></div>
-                </div>
-                <span style="width:24px;text-align:right;font-weight:900;color:#fff;">${v}</span>
-              </div>
-            `;
-          };
-
           const s = p.stats;
           const c = p.careerStats;
           const regDone = state.regularGames >= 130;
           const recordStatusTag = regDone
             ? `<span style="background:rgba(16,185,129,0.2);border:1px solid #34d399;color:#6ee7b7;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">例行賽已結算 (${state.regularGames}/130場)</span>`
             : `<span style="background:rgba(56,189,248,0.2);border:1px solid #38bdf8;color:#7dd3fc;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">統計至例行賽結束 (${state.regularGames}/130場)</span>`;
-
           const statsTableHtml = p.isPitcher ? `
             <div class="card-box" style="border-color:rgba(251,191,36,0.5);">
               <div class="row-between" style="flex-wrap:wrap;gap:4px;">
@@ -4523,191 +4829,208 @@
                 ${recordStatusTag}
               </div>
               <table class="stat-table">
-                <thead>
-                  <tr>
-                    <th style="text-align:left;padding-left:6px;">類別</th>
-                    <th>出賽</th>
-                    <th>勝-敗</th>
-                    <th>救援</th>
-                    <th>局數</th>
-                    <th>三振</th>
-                    <th>防禦率</th>
-                  </tr>
-                </thead>
+                <thead><tr><th style="text-align:left;padding-left:6px;">類別</th><th>出賽</th><th>勝-敗</th><th>救援</th><th>局數</th><th>三振</th><th>防禦率</th></tr></thead>
                 <tbody>
-                  <tr>
-                    <td style="text-align:left;padding-left:6px;color:#38bdf8;">第${state.season}季例行賽</td>
-                    <td>${s.g}</td>
-                    <td>${s.w}-${s.l}</td>
-                    <td>${s.sv}</td>
-                    <td>${formatIp(s.outs)}</td>
-                    <td>${s.so}</td>
-                    <td style="color:#fde047;">${formatEra(s.er, s.outs)}</td>
-                  </tr>
-                  <tr style="background:rgba(251,191,36,0.08);">
-                    <td style="text-align:left;padding-left:6px;color:#fbbf24;">生涯累計紀錄</td>
-                    <td>${c.g}</td>
-                    <td>${c.w}-${c.l}</td>
-                    <td>${c.sv}</td>
-                    <td>${formatIp(c.outs)}</td>
-                    <td>${c.so}</td>
-                    <td style="color:#34d399;">${formatEra(c.er, c.outs)}</td>
-                  </tr>
+                  <tr><td style="text-align:left;padding-left:6px;color:#38bdf8;">第${state.season}季例行賽</td><td>${s.g}</td><td>${s.w}-${s.l}</td><td>${s.sv}</td><td>${formatIp(s.outs)}</td><td>${s.so}</td><td style="color:#fde047;">${formatEra(s.er, s.outs)}</td></tr>
+                  <tr style="background:rgba(251,191,36,0.08);"><td style="text-align:left;padding-left:6px;color:#fbbf24;">生涯累計紀錄</td><td>${c.g}</td><td>${c.w}-${c.l}</td><td>${c.sv}</td><td>${formatIp(c.outs)}</td><td>${c.so}</td><td style="color:#34d399;">${formatEra(c.er, c.outs)}</td></tr>
                 </tbody>
               </table>
-            </div>
-          ` : `
+            </div>` : `
             <div class="card-box" style="border-color:rgba(251,191,36,0.5);">
               <div class="row-between" style="flex-wrap:wrap;gap:4px;">
                 <span style="font-weight:900;color:#fbbf24;">📈 打擊成績紀錄（本季 & 生涯累計）</span>
                 ${recordStatusTag}
               </div>
               <table class="stat-table">
-                <thead>
-                  <tr>
-                    <th style="text-align:left;padding-left:6px;">類別</th>
-                    <th>出賽</th>
-                    <th>打數</th>
-                    <th>安打</th>
-                    <th>全壘打</th>
-                    <th>打點</th>
-                    <th>盜壘</th>
-                    <th>打擊率</th>
-                  </tr>
-                </thead>
+                <thead><tr><th style="text-align:left;padding-left:6px;">類別</th><th>出賽</th><th>打數</th><th>安打</th><th>全壘打</th><th>打點</th><th>盜壘</th><th>打擊率</th></tr></thead>
                 <tbody>
-                  <tr>
-                    <td style="text-align:left;padding-left:6px;color:#38bdf8;">第${state.season}季例行賽</td>
-                    <td>${s.g}</td>
-                    <td>${s.ab}</td>
-                    <td>${s.h}</td>
-                    <td>${s.hr}</td>
-                    <td>${s.rbi}</td>
-                    <td>${s.sb}</td>
-                    <td style="color:#fde047;">${formatAvg(s.h, s.ab)}</td>
-                  </tr>
-                  <tr style="background:rgba(251,191,36,0.08);">
-                    <td style="text-align:left;padding-left:6px;color:#fbbf24;">生涯累計紀錄</td>
-                    <td>${c.g}</td>
-                    <td>${c.ab}</td>
-                    <td>${c.h}</td>
-                    <td>${c.hr}</td>
-                    <td>${c.rbi}</td>
-                    <td>${c.sb}</td>
-                    <td style="color:#34d399;">${formatAvg(c.h, c.ab)}</td>
-                  </tr>
+                  <tr><td style="text-align:left;padding-left:6px;color:#38bdf8;">第${state.season}季例行賽</td><td>${s.g}</td><td>${s.ab}</td><td>${s.h}</td><td>${s.hr}</td><td>${s.rbi}</td><td>${s.sb}</td><td style="color:#fde047;">${formatAvg(s.h, s.ab)}</td></tr>
+                  <tr style="background:rgba(251,191,36,0.08);"><td style="text-align:left;padding-left:6px;color:#fbbf24;">生涯累計紀錄</td><td>${c.g}</td><td>${c.ab}</td><td>${c.h}</td><td>${c.hr}</td><td>${c.rbi}</td><td>${c.sb}</td><td style="color:#34d399;">${formatAvg(c.h, c.ab)}</td></tr>
                 </tbody>
               </table>
-            </div>
-          `;
+            </div>`;
 
-          const pitchOrFieldDiagram = scoutMasked ? `
-            <div class="card-box" style="border-color:#a78bfa;">
-              <div style="font-weight:900;color:#d8b4fe;">🔭 球探調查資料（${scoutLvl >= 2 ? "精查完成" : scoutLvl === 1 ? "初步報告" : "尚未調查"}）</div>
-              <div style="font-size:11px;color:#cbd5e1;">📍 ${esc(p.region || "未知")}・${esc(p.school || "")} ${p.isPitcher ? pitchRoleTag(p) : ""}</div>
-              ${scoutStatLineHtml(p)}
-              <div style="font-size:10.5px;color:#94a3b8;">${esc(scoutReportNote(p))} 派遣球探前往他的縣市調查，數據會越來越接近真實能力。</div>
-            </div>
-          ` : p.isPitcher ? `
-            <div class="card-box">
-              <div class="row-between">
-                <span style="font-weight:900;color:#38bdf8;">⚾ 球速與 360° 變化球方向盤</span>
-                <span style="background:rgba(244,63,94,0.2);border:1px solid #fb7185;color:#fda4af;padding:2px 7px;border-radius:6px;font-weight:900;">最速 ${p.maxSpeed} km/h</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;">
-                <svg viewBox="0 0 110 110" style="width:94px;height:94px;flex-shrink:0;background:#0a1626;border-radius:50%;border:1px solid rgba(56,189,248,0.4);">
-                  <circle cx="55" cy="55" r="44" fill="none" stroke="rgba(148,163,184,0.25)" stroke-width="1"/>
-                  <circle cx="55" cy="55" r="24" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="1"/>
-                  <line x1="55" y1="8" x2="55" y2="102" stroke="rgba(148,163,184,0.2)" stroke-width="1"/>
-                  <line x1="8" y1="55" x2="102" y2="55" stroke="rgba(148,163,184,0.2)" stroke-width="1"/>
-                  <circle cx="55" cy="55" r="10" fill="#0ea5e9" stroke="#fff" stroke-width="1.2"/>
-                  <text x="55" y="58" text-anchor="middle" fill="#fff" font-size="7.5" font-weight="900">直球</text>
-                  ${(() => {
-                    const coords = { "left":[18,55], "down-left":[27,83], "down":[55,92], "down-right":[83,83], "right":[92,55] };
-                    const used = new Set();
-                    return (p.breakingBalls || []).map((b, i) => {
-                      let [cx, cy] = coords[b.dir] || [55, 92];
-                      if (used.has(`${cx},${cy}`)) {
-                        const ang = i * 72 * (Math.PI / 180);
-                        cx = Math.max(18, Math.min(92, Math.round(55 + Math.cos(ang) * 34)));
-                        cy = Math.max(18, Math.min(92, Math.round(55 + Math.sin(ang) * 34)));
-                      }
-                      used.add(`${cx},${cy}`);
-                      return `
-                        <line x1="55" y1="55" x2="${cx}" y2="${cy}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="2 2"/>
-                        <circle cx="${cx}" cy="${cy}" r="11" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
-                        <text x="${cx}" y="${cy - 1}" text-anchor="middle" fill="#fde047" font-size="6.8" font-weight="900">${esc(b.name.slice(0,2))}</text>
-                        <text x="${cx}" y="${cy + 7}" text-anchor="middle" fill="#fff" font-size="6.2" font-weight="800">Lv.${b.level}</text>
-                      `;
-                    }).join("");
-                  })()}
-                </svg>
-                <div style="flex:1;display:flex;flex-direction:column;gap:4px;">
-                  ${(p.breakingBalls || []).map(b => `
-                    <div class="row-between" style="background:#0f1d30;padding:4px 8px;border-radius:6px;border:1px solid #1e293b;font-size:11px;">
-                      <span style="font-weight:800;">${esc(b.name)}</span>
-                      <span style="color:#fbbf24;font-weight:900;">Lv.${b.level} ${"★".repeat(clampNum(b.level || 1, 1, 7))}</span>
-                    </div>
-                  `).join("")}
+          // ---- 標題列 ----
+          const jerseyNo = (pcHash(p.id) % 99) + 1;
+          let roleTxt;
+          if (p.isPitcher) {
+            const staff = p.team === "SEAGULLS" && state.lineup ? state.lineup.pitchStaff : null;
+            const g = staff ? staffGroupOfId(staff, p.id) : null;
+            roleTxt = g ? STAFF_GROUP_LABELS[g] : `${PITCH_ROLE_LABELS[pitchRoleOf(p)]}投手`;
+          } else {
+            roleTxt = LINEUP_POS_LABELS[p.pos] || p.pos;
+          }
+          const tbTxt = scoutMasked ? "投打未調查" : playerThrowsBats(p);
+          const hash = pcHash(p.id);
+          const skin = LIVE_SKIN_TONES[hash % LIVE_SKIN_TONES.length];
+
+          // ---- ★綜合評分（遮罩時依調查深度） ----
+          let starHtml;
+          if (!scoutMasked) {
+            starHtml = `<span class="star-ic">★</span> ${playerOVR(p)}`;
+          } else if (scoutLvl <= 0) {
+            starHtml = `<span class="star-ic">★</span> ？`;
+          } else {
+            const shownP = Object.assign({}, p);
+            ["contact", "power", "fielding", "catching", "arm", "speed", "control", "stamina"].forEach(k => {
+              const v = scoutShownVal(p, k);
+              if (v !== null) shownP[k] = v;
+            });
+            const spd = scoutShownSpeed(p);
+            if (spd !== null) shownP.maxSpeed = spd;
+            starHtml = `<span class="star-ic">★</span> ${scoutLvl === 1 ? "約" : ""}${playerOVR(shownP)}`;
+          }
+
+          // ---- 能力列（字母評級＋數字；遮罩走評級帶／誤差值） ----
+          const abilityRow = (label, key) => {
+            if (scoutMasked && scoutLvl <= 0) {
+              return `<div class="pi-row"><span class="lbl">${label}</span><span class="pi-grade" style="color:#64748b;">？</span><span class="pi-band">(${scoutGradeBand(p, key)})</span></div>`;
+            }
+            const v = scoutMasked ? scoutShownVal(p, key) : clampNum(Number(p[key]) || 0, 0, 99);
+            return `<div class="pi-row"><span class="lbl">${label}</span>${gradeLetterHtml(v)}<span class="pi-val">${scoutMasked && scoutLvl === 1 ? "約" : ""}${v}</span></div>`;
+          };
+          let midHtml;
+          if (p.isPitcher) {
+            const spdRow = scoutMasked && scoutLvl <= 0
+              ? `<div class="pi-row"><span class="lbl">球速</span><span class="pi-grade" style="color:#64748b;">？</span><span class="pi-band">km/h</span></div>`
+              : `<div class="pi-row"><span class="lbl">球速</span><span class="pi-val" style="margin-left:28px;">${scoutMasked && scoutLvl === 1 ? "約" : ""}${scoutMasked ? scoutShownSpeed(p) : p.maxSpeed} km/h</span></div>`;
+            const role = pitchRoleOf(p);
+            const apt = scoutMasked
+              ? { SP: "？", RP: "？", CL: "？" }
+              : role === "SP" ? { SP: "◎", RP: "○", CL: "－" }
+              : role === "RP" ? { SP: "△", RP: "◎", CL: "○" }
+              : { SP: "－", RP: "○", CL: "◎" };
+            midHtml = `
+              ${spdRow}
+              ${abilityRow("控球", "control")}
+              ${abilityRow("耐力", "stamina")}
+              ${abilityRow("守備", "fielding")}
+              <div class="pi-row"><span class="lbl">先發適性</span><span class="pi-apt">${apt.SP}</span></div>
+              <div class="pi-row"><span class="lbl">中繼適性</span><span class="pi-apt">${apt.RP}</span></div>
+              <div class="pi-row"><span class="lbl">終結者適性</span><span class="pi-apt">${apt.CL}</span></div>`;
+          } else {
+            midHtml = `
+              ${abilityRow("巧打", "contact")}
+              ${abilityRow("力量", "power")}
+              ${abilityRow("走力", "speed")}
+              ${abilityRow("肩力", "arm")}
+              ${abilityRow("守備", "fielding")}
+              ${abilityRow("捕球", "catching")}
+              ${scoutMasked ? "" : `<div class="pi-row"><span class="lbl">彈道</span><span class="pi-val" style="margin-left:28px;">${p.trajectory || 2} ↗</span></div>`}`;
+          }
+
+          // ---- 左欄下：熱區（野手）／球路速覽（投手） ----
+          let leftBottomHtml = "";
+          if (!scoutMasked && !p.isPitcher) {
+            const contact = Number(p.contact) || 55;
+            const hotCount = contact >= 78 ? 7 : contact >= 68 ? 6 : contact >= 58 ? 5 : contact >= 48 ? 4 : 3;
+            const ranked = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+              .sort((a, b) => scoutHashStr(`${p.id}:hot:${b}`) - scoutHashStr(`${p.id}:hot:${a}`));
+            const hot = new Map(ranked.slice(0, hotCount).map((cell, i) => [cell, i < 2 && (Number(p.power) || 0) >= 65 ? 2 : 1]));
+            leftBottomHtml = `
+              <div class="pi-sub-label">擅長・不擅長球路</div>
+              <div class="pi-hotgrid">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => {
+                const v = hot.get(i) || 0;
+                return `<div class="pi-hot ${v === 2 ? "h2" : v === 1 ? "h1" : "h0"}">${v ? `↑${v}` : "0"}</div>`;
+              }).join("")}</div>`;
+          } else if (!scoutMasked && p.isPitcher) {
+            leftBottomHtml = `
+              <div class="pi-sub-label">變化球 ${(p.breakingBalls || []).length} 種</div>
+              <div style="font-size:10.5px;color:#cbd5e1;text-align:center;">${(p.breakingBalls || []).map(b => esc(b.name)).join("・") || "無"}</div>`;
+          }
+
+          // ---- 下段：守備適性鑽石圖／球路圖／球探調查 ----
+          let lowerHtml;
+          if (scoutMasked) {
+            lowerHtml = `
+              <div class="pi-section">
+                <div class="pi-section-title">🔭 球探調查資料（${scoutLvl >= 2 ? "精查完成" : scoutLvl === 1 ? "初步報告" : "尚未調查"}）</div>
+                <div style="font-size:11px;color:#cbd5e1;margin-bottom:4px;">📍 ${esc(p.region || "未知")}・${esc(p.school || "")}</div>
+                ${scoutStatLineHtml(p)}
+                <div style="font-size:10.5px;color:#94a3b8;margin-top:4px;">${esc(scoutReportNote(p))} 派遣球探前往他的縣市調查，數據會越來越接近真實能力。</div>
+              </div>`;
+          } else if (p.isPitcher) {
+            const levelGrade = lv => ["G", "F", "E", "D", "C", "B", "A", "S"][clampNum(Number(lv) || 1, 1, 7)];
+            const dirArrow = { "left": "←", "down-left": "↙", "down": "↓", "down-right": "↘", "right": "→" };
+            const ballBlock = (name, grade, sub) => `
+              <div class="pi-ball" style="border-color:${GRADE_COLORS[grade]};">
+                <div class="bname">${esc(name)}</div>
+                <div class="bgrade" style="color:${GRADE_COLORS[grade]};">${grade}</div>
+                <div class="blv">${sub}</div>
+              </div>`;
+            const speedGrade = getGrade(clampNum(((Number(p.maxSpeed) || 145) - 105) * 1.6, 0, 99));
+            lowerHtml = `
+              <div class="pi-section">
+                <div class="pi-section-title">⚾ 球路圖（最速 ${p.maxSpeed} km/h）</div>
+                <div class="pi-pitchchart">
+                  ${ballBlock("直球", speedGrade, `${p.maxSpeed} km/h`)}
+                  ${(p.breakingBalls || []).map(b => ballBlock(`${b.name} ${dirArrow[b.dir] || ""}`, levelGrade(b.level), `Lv.${b.level}`)).join("")}
                 </div>
-              </div>
-            </div>
-          ` : `
-            <div class="card-box">
-              <div class="row-between">
-                <span style="font-weight:900;color:#38bdf8;">🏏 打擊彈道與六大守位適性</span>
-                <span style="background:rgba(245,158,11,0.2);border:1px solid #fbbf24;color:#fde047;padding:2px 8px;border-radius:6px;font-weight:900;">彈道 ${p.trajectory} ↗</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;">
-                <svg viewBox="0 0 110 86" style="width:94px;height:74px;flex-shrink:0;background:#0a1626;border-radius:8px;border:1px solid rgba(74,222,128,0.35);">
-                  <path d="M 14 26 A 55 44 0 0 1 96 26 L 55 76 Z" fill="#14532d" stroke="#4ade80" stroke-width="1.2"/>
-                  <polygon points="55,44 73,58 55,72 37,58" fill="#b45309" stroke="#fcd34d" stroke-width="1"/>
-                  ${[["LF",26,28],["CF",55,19],["RF",84,28],["SS",43,46],["2B",67,46],["1B",72,59]].map(([code, px, py]) => {
-                    const val = code === p.pos ? 95 : ((p.subPos && p.subPos[code]) || 0);
-                    const ok = val >= 45;
-                    return `
-                      <circle cx="${px}" cy="${py}" r="8.5" fill="${ok ? "#0284c7" : "#1e293b"}" stroke="${ok ? "#fde047" : "#475569"}" stroke-width="1.1"/>
-                      <text x="${px}" y="${py + 2.5}" text-anchor="middle" fill="#fff" font-size="6.5" font-weight="900">${code}</text>
-                    `;
-                  }).join("")}
+              </div>`;
+          } else {
+            const mainVal = clampNum(Math.round(60 + ((Number(p.fielding) || 55) - 40) * 0.6), 55, 99);
+            const aptVal = code => code === p.pos ? mainVal : Math.min(Number(p.subPos && p.subPos[code]) || 0, mainVal - 5);
+            const aptText = (code, x, y) => {
+              const v = aptVal(code);
+              const g = getGrade(v);
+              return `<text x="${x}" y="${y}" text-anchor="middle" font-size="13" font-weight="900"><tspan fill="${GRADE_COLORS[g]}">${g}</tspan><tspan fill="#fff"> ${v}</tspan></text>
+                      <text x="${x}" y="${y + 11}" text-anchor="middle" font-size="8" fill="#cbd5e1" font-weight="800">${code}</text>`;
+            };
+            const dhVal = clampNum(Math.round(((Number(p.contact) || 55) + (Number(p.power) || 55)) / 2), 0, 99);
+            lowerHtml = `
+              <div class="pi-section">
+                <div class="pi-section-title">🧤 守備適性</div>
+                <svg viewBox="0 0 220 158" style="width:100%;max-width:300px;display:block;margin:0 auto;">
+                  <path d="M 18 52 A 118 96 0 0 1 202 52 L 110 142 Z" fill="#3f6212" stroke="#84cc16" stroke-width="1.2"/>
+                  <polygon points="110,84 142,110 110,136 78,110" fill="#92400e" stroke="#fcd34d" stroke-width="1"/>
+                  ${aptText("LF", 40, 42)}${aptText("CF", 110, 28)}${aptText("RF", 180, 42)}
+                  ${aptText("SS", 78, 72)}${aptText("2B", 142, 72)}
+                  ${aptText("3B", 52, 102)}${aptText("1B", 168, 102)}
+                  ${aptText("C", 110, 140)}
                 </svg>
-                <div style="flex:1;display:flex;flex-wrap:wrap;gap:4px;">
-                  ${["LF","CF","RF","SS","2B","1B"].map(code => {
-                    const val = code === p.pos ? 95 : ((p.subPos && p.subPos[code]) || 0);
-                    const g = val > 0 ? getGrade(val) : "G";
-                    return `<span style="background:#0f1d30;border:1px solid #1e293b;padding:2px 6px;border-radius:6px;font-size:10.5px;font-weight:800;">${code}:<b style="color:#fbbf24;">${g}</b></span>`;
-                  }).join("")}
-                </div>
-              </div>
-            </div>
-          `;
+                <div style="text-align:center;font-size:11px;color:#cbd5e1;font-weight:800;">DH 適性 ${gradeLetterHtml(dhVal)} ${dhVal}</div>
+              </div>`;
+          }
+
+          // ---- 特能清單（金特金色高亮） ----
+          const abOrder = { gold: 0, blue: 1, red: 2 };
+          const abilities = [...(p.abilities || [])].sort((a, b) => (abOrder[a.type] ?? 1) - (abOrder[b.type] ?? 1));
+          const abTag = { gold: "金特", blue: "青特", red: "赤特" };
+          const abilitiesHtml = scoutMasked && scoutLvl <= 0
+            ? `<div class="pi-empty-ab">特能尚未調查</div>`
+            : abilities.length
+              ? abilities.map(a => `<div class="pi-ab ${a.type === "gold" ? "gold" : a.type === "red" ? "red" : ""}"><span class="sq"></span>${esc(a.name)}<span class="tag">${abTag[a.type] || "特能"}</span></div>`).join("")
+              : `<div class="pi-empty-ab">無特殊能力</div>`;
 
           body.innerHTML = `
-            <div class="card-box" style="background:linear-gradient(135deg,#0f2744,#091526);border-color:#38bdf8;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span style="background:#f59e0b;color:#0f172a;padding:2px 7px;border-radius:6px;font-weight:900;">${p.pos}</span>
-                <span style="font-size:16px;font-weight:900;color:#fff;">${esc(p.name)}</span>
+            <div class="pi-panel">
+              <div class="pi-title">
+                <span class="pi-num ${p.isPitcher ? "pitcher" : ""}">${jerseyNo}</span>
+                <span class="pi-name">${esc(p.name)}</span>
+                <span class="pi-role"><span>${esc(roleTxt)}</span><span>${esc(tbTxt)}</span></span>
+              </div>
+              <div style="padding:6px 10px 0;font-size:11px;color:#cbd5e1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span>年齡 <b>${p.age}歲</b>・年薪 <b>${p.salary}萬</b>・所屬 <b>${esc(getTeamDisplayName(p.team))}</b></span>
                 ${p.isForeign ? `<span style="background:#7e22ce;color:#f3e8ff;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">外籍洋將</span>` : ""}
                 ${p.isStar ? `<span style="background:#be123c;color:#ffe4e6;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">看板球星</span>` : ""}
+                ${p.reincarnatedFrom ? `<span style="color:#fde047;">✨ 轉生前世：${esc(p.reincarnatedFrom)}</span>` : ""}
+                ${p.rejoinedFromRelease ? `<span style="color:#6ee7b7;">♻️ 釋出退役重返選秀池選手</span>` : ""}
               </div>
-              <div style="font-size:11px;color:#cbd5e1;">年齡：<b>${p.age}歲</b> ・ 年薪：<b>${p.salary}萬</b> ・ 所屬：<b>${esc(getTeamDisplayName(p.team))}</b></div>
-              ${p.isPitcher ? `<div style="font-size:11px;color:#cbd5e1;">投手角色：${pitchRoleTag(p)}${scoutMasked ? "" : `<span style="color:#94a3b8;">（依體力 ${p.stamina} 判定）</span>`}</div>` : ""}
-              ${p.reincarnatedFrom ? `<div style="font-size:10.5px;color:#fde047;">✨ 轉生前世：${esc(p.reincarnatedFrom)}</div>` : ""}
-              ${p.rejoinedFromRelease ? `<div style="font-size:10.5px;color:#6ee7b7;">♻️ 釋出退役重返選秀池選手</div>` : ""}
+              <div class="pi-main">
+                <div class="pi-left">
+                  <div class="pi-star">${starHtml}</div>
+                  <div class="pi-portrait"><span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:#2563eb;"></i></span><span class="pc-body" style="background:#2563eb;">${jerseyNo}</span></span></div>
+                  ${leftBottomHtml}
+                </div>
+                <div class="pi-mid">${midHtml}</div>
+              </div>
+              ${lowerHtml}
+              <div class="pi-section">
+                <div class="pi-section-title">✨ 特殊能力</div>
+                <div class="pi-abilities">${abilitiesHtml}</div>
+              </div>
             </div>
             ${statsTableHtml}
-            ${pitchOrFieldDiagram}
-            <div style="display:flex;flex-direction:column;gap:5px;">
-              ${scoutMasked
-                ? `<div style="font-size:10.5px;color:#64748b;text-align:center;">🔭 能力數值依球探調查深度呈現，請見上方調查資料</div>`
-                : p.isPitcher
-                ? `${bar("控球", p.control)}${bar("體力", p.stamina)}${bar("守備", p.fielding)}`
-                : `${bar("巧打", p.contact)}${bar("力量", p.power)}${bar("走力", p.speed)}${bar("肩力", p.arm)}${bar("守備", p.fielding)}${bar("捕球", p.catching)}`}
-            </div>
-            <div class="card-box">
-              <div style="font-weight:900;color:#e2e8f0;">✨ 實況野球特殊能力</div>
-              <div>${scoutMasked && scoutLvl <= 0 ? `<span style="color:#64748b;font-size:11px;">特能尚未調查</span>` : (p.abilities || []).map(a => `<span class="ab-tag ab-${a.type}">${esc(a.name)}</span>`).join("")}</div>
-            </div>
           `;
           document.getElementById("player-modal").classList.add("open");
         } catch (err) {
@@ -6064,6 +6387,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       }
       // 投手計畫：與 recordRegularSeasonPlayerStats 相同來源（teamPitchGroups）與規則——
       // 先發依場次在輪值內輪番、體力決定 outs 預算、中繼接力、救援於救援情境登板。
+      // 投手計畫：與 recordRegularSeasonPlayerStats 相同來源（teamPitchGroups）與規則——
+      // 先發依場次在輪值內輪番、體力決定 outs 預算；中繼依細分角色情境登板（v13）、救援於救援情境登板。
       function livePitchPlan(team, gameIdx) {
         const isUserTeam = team.id === "SEAGULLS" && state && state.teams && state.teams["SEAGULLS"] === team;
         const firstSquad = team.roster.filter(p => p.squad === "FIRST");
@@ -6076,22 +6401,31 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const rotation = groups.rotation.length ? groups.rotation : pitchers;
         const sp = rotation[gameIdx % rotation.length];
         if (!sp) return null;
-        const rps = groups.bullpen.filter(p => p.id !== sp.id);
+        const setup = (groups.setup || []).filter(p => p.id !== sp.id);
+        const long = (groups.long || []).filter(p => p.id !== sp.id);
+        const behind = (groups.behind || []).filter(p => p.id !== sp.id);
+        (groups.bullpen || []).forEach(p => {
+          if (p.id !== sp.id && !setup.includes(p) && !long.includes(p) && !behind.includes(p)) behind.push(p);
+        });
         const closer = groups.closers.length ? groups.closers[gameIdx % groups.closers.length] : null;
         const budget = new Map();
         budget.set(sp.id, clampNum(randInt(14, 20) + Math.round(((sp.stamina || 60) - 62) * 0.22), 9, 26));
-        rps.forEach(p => budget.set(p.id, randInt(3, 6)));
+        setup.forEach(p => budget.set(p.id, randInt(3, 6)));
+        long.forEach(p => budget.set(p.id, randInt(6, 9)));
+        behind.forEach(p => budget.set(p.id, randInt(3, 9)));
         if (closer && closer.id !== sp.id) budget.set(closer.id, 6);
         const byId = new Map(team.roster.map(p => [p.id, p]));
         const roleLabel = new Map();
         roleLabel.set(sp.id, "先發");
-        rps.forEach(p => roleLabel.set(p.id, "中繼"));
+        setup.forEach(p => roleLabel.set(p.id, "布局投手"));
+        long.forEach(p => roleLabel.set(p.id, "長中繼"));
+        behind.forEach(p => roleLabel.set(p.id, "落後登板"));
         if (closer) roleLabel.set(closer.id, "救援");
         return {
           spId: sp.id,
-          queue: rps.map(p => p.id),
+          setup: setup.map(p => p.id), long: long.map(p => p.id), behind: behind.map(p => p.id),
           closerId: closer && closer.id !== sp.id ? closer.id : null,
-          budget, byId, roleLabel, usedIds: new Set()
+          budget, byId, roleLabel, usedIds: new Set(), entry: {}
         };
       }
       function buildLiveContext(homeTeam, awayTeam, opts) {
@@ -6128,16 +6462,29 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const saveSit = lead >= 1 && lead <= 3 && (remaining <= 6 || ctx.inning >= 10);
         const cur = side.curPitcherId ? plan.byId.get(side.curPitcherId) : null;
         const curOuts = cur ? liveStat(side, cur).outs : 0;
+        const relieversLeft = plan.setup.length + plan.long.length + plan.behind.length;
         let need = false;
         if (!cur) need = true;
         else if (saveSit && plan.closerId && side.curPitcherId !== plan.closerId && !plan.usedIds.has(plan.closerId)) need = true;
-        else if (curOuts >= (plan.budget.get(cur.id) || 6) && plan.queue.length) need = true;
+        else if (curOuts >= (plan.budget.get(cur.id) || 6) && relieversLeft > 0) need = true;
         if (!need) return;
         let nextId = null;
         if (!cur && !plan.usedIds.has(plan.spId)) nextId = plan.spId;
         else if (saveSit && plan.closerId && !plan.usedIds.has(plan.closerId)) nextId = plan.closerId;
-        else if (plan.queue.length) nextId = plan.queue.shift();
+        else {
+          // v13 情境選人：落後 4 分以上→落後登板；領先且第 7 局起→布局投手；
+          // 先發早退（首位中繼、先發 ≤15 outs）→長中繼；其餘中段長中繼→落後→布局。
+          const spOuts = side.pitcherSeq.length ? liveStat(side, plan.byId.get(side.pitcherSeq[0])).outs : 0;
+          const firstRelief = side.pitcherSeq.length === 1;
+          let order;
+          if (lead <= -4) order = [plan.behind, plan.long, plan.setup];
+          else if (lead >= 1 && ctx.inning >= 7) order = [plan.setup, plan.long, plan.behind];
+          else if (firstRelief && spOuts <= 15) order = [plan.long, plan.behind, plan.setup];
+          else order = [plan.long, plan.behind, plan.setup];
+          for (const q of order) { if (q.length) { nextId = q.shift(); break; } }
+        }
         if (!nextId || nextId === side.curPitcherId) return;
+        plan.entry[nextId] = { lead, remaining, inning: ctx.inning };
         const isFirst = side.pitcherSeq.length === 0;
         side.curPitcherId = nextId;
         plan.usedIds.add(nextId);
@@ -7012,20 +7359,31 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           if (!lu) return;
           const byId = luRosterById();
           const staff = lu.pitchStaff;
+          // v13：投手分頁王牌卡同時帶 data-lu-sp 與 data-lu-staff——對照中走編制調換、
+          // 已選取他人時走「換王牌」、無選取時走編制選取（與 v11/v12 既有行為等價）。
+          let staffEl = staffRowEl;
+          if (staffEl && spCard && !swapPending && lineupSel && (lineupSel.kind === "staff" || lineupSel.kind === "list")) {
+            const selP = byId[lineupSel.pid];
+            const inRotation = !!(staff && staff.rotation.includes(lineupSel.pid));
+            // 一軍非輪值投手點王牌卡＝編制互換（結果與換王牌等價，走對照確認）；
+            // 輪值內投手／野手／二軍投手點王牌卡＝換王牌流程（沿用 v11/v12）
+            if (!selP || !selP.isPitcher || selP.squad !== "FIRST" || inRotation) staffEl = null;
+          }
 
-          if (staffRowEl || groupEl) {
-            if (groupEl && !staffRowEl) {
+          if (staffEl || groupEl) {
+            if (groupEl && !staffEl) {
               if (swapPending) return; // 對照待確認中：先確定或取消
               const g = groupEl.getAttribute("data-lu-group");
-              if (lineupSel && lineupSel.kind === "staff") {
-                const p = byId[lineupSel.pid];
-                if (p) luMovePitcherToGroup(p, g);
+              const selP = lineupSel && (lineupSel.kind === "staff" || lineupSel.kind === "list") ? byId[lineupSel.pid] : null;
+              if (selP && selP.isPitcher) {
+                luMovePitcherToGroup(selP, g);
+                lineupSel = null;
               } else {
-                showToast("💡 先點選一位投手，再點組別標題把他編入該組。");
+                showToast("💡 先點選一位投手，再點欄位標題或空缺卡把他編入該欄。");
               }
               return;
             }
-            const p = byId[staffRowEl.getAttribute("data-lu-staff")];
+            const p = byId[staffEl.getAttribute("data-lu-staff")];
             if (!p) return;
             if (swapPending) {
               const pd = swapPending;
@@ -7039,11 +7397,13 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               renderAll();
               return;
             }
-            if (lineupSel && lineupSel.kind === "staff") {
+            if (lineupSel && (lineupSel.kind === "staff" || lineupSel.kind === "list")) {
               const q = byId[lineupSel.pid];
-              if (!q || q.id === p.id) { lineupSel = null; renderAll(); return; }
-              const np = derivePitcherPending(q, p);
-              if (np) { swapPending = np; renderAll(); return; }
+              if (q && q.isPitcher) {
+                if (q.id === p.id) { lineupSel = null; renderAll(); return; }
+                const np = derivePitcherPending(q, p);
+                if (np) { swapPending = np; renderAll(); return; }
+              }
               lineupSel = { kind: "staff", pid: p.id };
               renderAll();
               return;
@@ -7066,7 +7426,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               if (pd.type === "replace") { pd.idx = idx; renderAll(); return; }
               return;
             }
-            if (lineupSel && lineupSel.kind === "staff") { showToast("⚠️ 投手不能擔任野手位置：已選取投手，請到下方「投手群」點組別標題編入，或點投手丘調整輪值。"); return; }
+            if (lineupSel && lineupSel.kind === "staff") { showToast("⚠️ 投手不能擔任野手位置：已選取投手，請切到「投手」分頁點欄位標題編入，或點中央王牌卡調整輪值。"); return; }
             if (lineupSel && lineupSel.kind === "list") {
               const p = byId[lineupSel.pid];
               if (p) { swapPending = { type: "replace", idx, inPid: p.id, aPid: p.id }; renderAll(); }
