@@ -811,6 +811,32 @@
     }
     .result-ok-btn:active { transform: scale(0.97); }
 
+    /* ==================== v15 Cheer popularity system ==================== */
+    .cheer-trend { display:inline-flex; align-items:center; gap:2px; padding:1px 6px; border-radius:999px; font-size:10px; font-weight:900; line-height:1.35; white-space:nowrap; }
+    .cheer-trend.up { color:#052e16; background:#6ee7b7; }
+    .cheer-trend.down { color:#fff1f2; background:#e11d48; }
+    .cheer-trend.flat { color:#cbd5e1; background:#334155; }
+    .cheer-member-row { display:flex; align-items:center; justify-content:space-between; gap:7px; background:#0f1d30; padding:6px 8px; border-radius:7px; }
+    .cheer-member-main { min-width:0; flex:1; }
+    .cheer-member-actions { display:flex; gap:4px; flex-shrink:0; }
+    .cheer-event-backdrop { position:fixed; inset:0; z-index:90; background:rgba(2,6,14,.84); display:none; align-items:center; justify-content:center; padding:16px; }
+    .cheer-event-backdrop.open { display:flex; }
+    .cheer-event-card { width:100%; max-width:430px; max-height:90dvh; overflow-y:auto; background:linear-gradient(165deg,#2b1230 0%,#0b1626 72%); border:2px solid #f472b6; border-radius:20px; padding:20px 18px 16px; box-shadow:0 18px 45px rgba(0,0,0,.85); animation:resultPop .22s ease-out; }
+    .cheer-event-card.negative { border-color:#fb7185; background:linear-gradient(165deg,#35131d 0%,#0b1626 72%); }
+    .cheer-event-icon { font-size:50px; text-align:center; line-height:1.15; }
+    .cheer-event-kicker { text-align:center; color:#f9a8d4; font-size:11px; font-weight:900; letter-spacing:.12em; }
+    .cheer-event-title { text-align:center; color:#fdf2f8; font-size:20px; font-weight:900; margin:5px 0; }
+    .cheer-event-body { color:#e2e8f0; font-size:13px; line-height:1.65; }
+    .cheer-event-options { display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+    .cheer-event-option { width:100%; text-align:left; border:1px solid rgba(244,114,182,.55); background:rgba(80,20,60,.55); color:#fff; border-radius:12px; padding:10px 12px; cursor:pointer; }
+    .cheer-event-option:active:not(:disabled) { transform:scale(.98); }
+    .cheer-event-option:disabled { opacity:.45; cursor:not-allowed; }
+    .cheer-event-option b { display:block; font-size:14px; }
+    .cheer-event-option span { display:block; color:#fbcfe8; font-size:11.5px; line-height:1.45; margin-top:2px; }
+    .cheer-event-later { width:100%; margin-top:9px; background:transparent; border:1px solid #475569; color:#cbd5e1; border-radius:10px; padding:8px; font-weight:900; cursor:pointer; }
+    .cheer-log-row { border-bottom:1px solid #1e293b; padding:6px 0; font-size:11.5px; line-height:1.5; }
+    .cheer-log-row:last-child { border-bottom:none; }
+
     /* ==================== UI Polish: touch targets & focus ==================== */
     .btn-mini { min-height: 32px; padding: 5px 9px; }
     .btn-action { min-height: 40px; }
@@ -1154,6 +1180,19 @@
         <div class="result-body" id="result-body"></div>
         <div class="result-details" id="result-details" style="display:none;"></div>
         <button type="button" class="result-ok-btn" id="btn-result-ok">確定</button>
+      </div>
+    </div>
+
+    <!-- v15 Cheer Event Modal (啦啦隊活動事件) -->
+    <div class="cheer-event-backdrop" id="cheer-event-modal" role="dialog" aria-modal="true" aria-labelledby="cheer-event-title">
+      <div class="cheer-event-card" id="cheer-event-card">
+        <div class="cheer-event-icon" id="cheer-event-icon">💃</div>
+        <div class="cheer-event-kicker" id="cheer-event-kicker">啦啦隊活動事件</div>
+        <div class="cheer-event-title" id="cheer-event-title">活動邀約</div>
+        <div class="cheer-event-body" id="cheer-event-body"></div>
+        <div id="cheer-event-details" class="result-details" style="display:none;"></div>
+        <div class="cheer-event-options" id="cheer-event-options"></div>
+        <button type="button" class="cheer-event-later" id="btn-cheer-event-later">稍後處理</button>
       </div>
     </div>
 
@@ -1971,6 +2010,7 @@
           obLegends,
           teamCheerleaders,
           cheerReservePool,
+          cheerSystem: defaultCheerSystem(teamCheerleaders.SEAGULLS),
           facilities: {
             stadium: 2,
             training: 2,
@@ -2000,6 +2040,7 @@
             cheerSalExp: 0,
             facilityExp: 0,
             trainingExp: 0,
+            eventExp: 0,
             ledger: []
           },
           ticker: "🌸 第 1 季春訓集訓營開訓！點擊城鎮建築或下方功能列表開始經營。",
@@ -2017,6 +2058,7 @@
           week: clampNum(Number(raw.week) || 1, 1, 52),
           regularGames: clampNum(Number(raw.regularGames) || 0, 0, 130),
           funds: Number.isFinite(Number(raw.funds)) ? Number(raw.funds) : base.funds,
+          reputation: clampNum(Number.isFinite(Number(raw.reputation)) ? Number(raw.reputation) : base.reputation, 0, 100),
           facilities: { ...base.facilities, ...(raw.facilities || {}) },
           finance: { ...base.finance, ...(raw.finance || {}) },
           teams: { ...base.teams, ...(raw.teams || {}) },
@@ -2075,6 +2117,14 @@
         });
         repairLineup(merged);
 
+        // v15：啦啦隊人氣／事件／訓練欄位正規化（舊存檔保留既有人氣與資金）
+        merged.finance.eventExp = Math.max(0, Number(merged.finance.eventExp) || 0);
+        Object.values(merged.teamCheerleaders || {}).forEach(list => {
+          if (Array.isArray(list)) list.forEach(normalizeCheerMember);
+        });
+        if (Array.isArray(merged.cheerReservePool)) merged.cheerReservePool.forEach(normalizeCheerMember);
+        merged.cheerSystem = normalizeCheerSystem(merged.cheerSystem, merged);
+
         return merged;
       }
 
@@ -2105,18 +2155,507 @@
         else if (cat === "cheerSal") { f.cheerSalExp += val; state.funds -= val; }
         else if (cat === "facility") { f.facilityExp += val; state.funds -= val; }
         else if (cat === "training") { f.trainingExp += val; state.funds -= val; }
+        else if (cat === "event") { f.eventExp = (Number(f.eventExp) || 0) + val; state.funds -= val; }
         f.ledger.unshift({ s: state.season, w: state.week, cat, amt: val, note });
         if (f.ledger.length > 80) f.ledger.length = 80;
       }
 
+      // ==================== v15：啦啦隊人氣波動／訓練／活動事件 ====================
+      const CHEER_POP_MIN = 0;
+      const CHEER_POP_MAX = 100;
+      const CHEER_POP_BASELINE = 70;      // 票房與商品的人氣基準；高於基準加成、低於基準扣減
+      const CHEER_POP_REVERSION = 72;     // 每週自然回歸的長期基準
+      const CHEER_TRAINING = { fullCost: 120, individualCost: 35, weeklySlots: 2, fullBaseGain: 2.4, individualBaseGain: 4.4 };
+
+      function round1(v) { return Math.round((Number(v) || 0) * 10) / 10; }
+      function fmtPop(v) { return round1(v).toFixed(1).replace(/\.0$/, ""); }
+      function fmtSigned1(v) {
+        const n = round1(v);
+        return `${n > 0 ? "+" : ""}${n.toFixed(1).replace(/\.0$/, "")}`;
+      }
+      function cheerAvgPop(list) {
+        const arr = Array.isArray(list) ? list : [];
+        if (!arr.length) return 50;
+        return round1(arr.reduce((sum, c) => sum + (Number(c.popularity) || 0), 0) / arr.length);
+      }
+      function defaultCheerSystem(list) {
+        const avg = cheerAvgPop(list || []);
+        return {
+          version: 1,
+          lastAvgPop: avg,
+          weeklyTrend: 0,
+          memberTrend: {},
+          history: [],
+          eventLog: [],
+          pendingEvent: null,
+          weeksSinceEvent: 2,
+          pendingWeekWins: 0,
+          pendingWeekLosses: 0,
+          losingStreak: 0,
+          highPopWeeks: 0,
+          lowPopWeeks: 0,
+          training: { season: 1, week: 1, slotsUsed: 0, fullUsed: false, individualIds: [] }
+        };
+      }
+      function normalizeCheerMember(c) {
+        if (!c || typeof c !== "object") return c;
+        const rawPop = Number(c.popularity);
+        c.popularity = round1(clampNum(Number.isFinite(rawPop) ? rawPop : 70, CHEER_POP_MIN, CHEER_POP_MAX));
+        c.age = clampNum(Number(c.age) || 24, 16, 60);
+        c.salary = Math.max(0, Number(c.salary) || 0);
+        if (!c.specialty) c.specialty = "球場氣氛組";
+        return c;
+      }
+      function normalizeCheerSystem(raw, st) {
+        const list = st && st.teamCheerleaders ? (st.teamCheerleaders.SEAGULLS || []) : [];
+        const base = defaultCheerSystem(list);
+        const src = raw && typeof raw === "object" ? raw : {};
+        const out = { ...base, ...src };
+        out.version = 1;
+        out.lastAvgPop = round1(clampNum(Number.isFinite(Number(src.lastAvgPop)) ? Number(src.lastAvgPop) : cheerAvgPop(list), 0, 100));
+        out.weeklyTrend = round1(Number(src.weeklyTrend) || 0);
+        out.memberTrend = src.memberTrend && typeof src.memberTrend === "object" && !Array.isArray(src.memberTrend) ? { ...src.memberTrend } : {};
+        Object.keys(out.memberTrend).forEach(id => { out.memberTrend[id] = round1(Number(out.memberTrend[id]) || 0); });
+        out.history = Array.isArray(src.history) ? src.history.filter(x => x && typeof x === "object").slice(0, 24) : [];
+        out.eventLog = Array.isArray(src.eventLog) ? src.eventLog.filter(x => x && typeof x === "object" && x.title).slice(0, 30) : [];
+        out.weeksSinceEvent = clampNum(Math.floor(Number(src.weeksSinceEvent) || 0), 0, 52);
+        out.pendingWeekWins = clampNum(Math.floor(Number(src.pendingWeekWins) || 0), 0, 30);
+        out.pendingWeekLosses = clampNum(Math.floor(Number(src.pendingWeekLosses) || 0), 0, 30);
+        out.losingStreak = clampNum(Math.floor(Number(src.losingStreak) || 0), 0, 130);
+        out.highPopWeeks = clampNum(Math.floor(Number(src.highPopWeeks) || 0), 0, 52);
+        out.lowPopWeeks = clampNum(Math.floor(Number(src.lowPopWeeks) || 0), 0, 52);
+        const tr = src.training && typeof src.training === "object" ? src.training : {};
+        out.training = {
+          season: clampNum(Math.floor(Number(tr.season) || (st ? st.season : 1)), 1, 20),
+          week: clampNum(Math.floor(Number(tr.week) || (st ? st.week : 1)), 1, 52),
+          slotsUsed: clampNum(Math.floor(Number(tr.slotsUsed) || 0), 0, CHEER_TRAINING.weeklySlots),
+          fullUsed: Boolean(tr.fullUsed),
+          individualIds: Array.isArray(tr.individualIds) ? [...new Set(tr.individualIds.filter(Boolean))] : []
+        };
+        const ev = src.pendingEvent;
+        out.pendingEvent = ev && typeof ev === "object" && (ev.uid || ev.id) && ev.title && Array.isArray(ev.options) && ev.options.length >= 2
+          ? ev : null;
+        return out;
+      }
+      function ensureCheerSystem() {
+        if (!state) return defaultCheerSystem([]);
+        if (!state.cheerSystem || typeof state.cheerSystem !== "object") {
+          state.cheerSystem = normalizeCheerSystem(null, state);
+        }
+        return state.cheerSystem;
+      }
       function getCheerStats() {
         const list = state.teamCheerleaders.SEAGULLS || [];
-        if (list.length === 0) return { avgPop: 50, ticketBonus: 0, merchBonus: 0 };
-        const avgPop = Math.round(list.reduce((s, c) => s + (Number(c.popularity) || 70), 0) / list.length);
+        const avgPopExact = cheerAvgPop(list);
+        const avgPop = Math.round(avgPopExact);
         const stageLv = Math.max(1, Number(state.facilities.cheerStage) || 1);
-        const ticketBonus = Math.round((avgPop - 60) * 0.4 + list.length * 1.2 + (stageLv - 1) * 4);
-        const merchBonus = Math.round((avgPop - 60) * 0.35 + list.length * 1.0);
-        return { avgPop, ticketBonus: Math.max(0, ticketBonus), merchBonus: Math.max(0, merchBonus) };
+        // 整合既有加成：人氣效應改為以 70 為基準的正負效應，人數與舞台支援另外列示，不重複疊加舊公式。
+        const popTicketPct = Math.round((avgPopExact - CHEER_POP_BASELINE) * 0.55);
+        const popMerchPct = Math.round((avgPopExact - CHEER_POP_BASELINE) * 0.45);
+        const supportTicketPct = Math.round(list.length * 0.8 + (stageLv - 1) * 4);
+        const supportMerchPct = Math.round(list.length * 0.7);
+        const ticketBonus = popTicketPct + supportTicketPct;
+        const merchBonus = popMerchPct + supportMerchPct;
+        const sys = ensureCheerSystem();
+        return {
+          avgPop, avgPopExact, ticketBonus, merchBonus,
+          popTicketPct, popMerchPct, supportTicketPct, supportMerchPct,
+          trend: round1(sys.weeklyTrend || 0), stageLv
+        };
+      }
+      function cheerTrendHtml(delta, label) {
+        const d = round1(delta || 0);
+        const cls = d > 0 ? "up" : d < 0 ? "down" : "flat";
+        const arrow = d > 0 ? "↑" : d < 0 ? "↓" : "→";
+        return `<span class="cheer-trend ${cls}" title="${esc(label || "本週人氣變化")}">${arrow} ${fmtSigned1(d)}</span>`;
+      }
+      function applyCheerPopDelta(member, rawDelta) {
+        if (!member) return 0;
+        normalizeCheerMember(member);
+        const before = member.popularity;
+        const raw = Number(rawDelta) || 0;
+        let scaled = raw;
+        if (raw > 0) scaled = raw * clampNum((CHEER_POP_MAX - before) / 55, 0.16, 1.15);
+        else if (raw < 0) scaled = raw * clampNum(before / 70, 0.25, 1.1);
+        member.popularity = round1(clampNum(before + scaled, CHEER_POP_MIN, CHEER_POP_MAX));
+        return round1(member.popularity - before);
+      }
+      function addCheerTrend(member, actualDelta) {
+        if (!member || !actualDelta) return;
+        const sys = ensureCheerSystem();
+        sys.memberTrend[member.id] = round1((Number(sys.memberTrend[member.id]) || 0) + actualDelta);
+      }
+      function refreshCheerAvgSnapshot(addTrend) {
+        const sys = ensureCheerSystem();
+        const avg = cheerAvgPop(state.teamCheerleaders.SEAGULLS || []);
+        if (addTrend) sys.weeklyTrend = round1((Number(sys.weeklyTrend) || 0) + addTrend);
+        sys.lastAvgPop = avg;
+        return avg;
+      }
+      function ensureCheerTrainingWeek() {
+        const sys = ensureCheerSystem();
+        if (!sys.training || sys.training.season !== state.season || sys.training.week !== state.week) {
+          sys.training = { season: state.season, week: state.week, slotsUsed: 0, fullUsed: false, individualIds: [] };
+        }
+        return sys.training;
+      }
+      function cheerTrainingGain(member, baseGain) {
+        const pop = clampNum(Number(member && member.popularity) || 70, 0, 100);
+        const stageLv = Math.max(1, Number(state.facilities.cheerStage) || 1);
+        return baseGain * Math.pow(Math.max(0, 100 - pop) / 45, 0.75) * (1 + (stageLv - 1) * 0.03);
+      }
+      function trainCheerTeam() {
+        const list = state.teamCheerleaders.SEAGULLS || [];
+        const tr = ensureCheerTrainingWeek();
+        if (!list.length) { showToast("⚠️ 目前沒有現役啦啦隊員可訓練！"); return { ok: false, reason: "empty" }; }
+        if (tr.fullUsed || tr.slotsUsed + CHEER_TRAINING.weeklySlots > CHEER_TRAINING.weeklySlots) {
+          showToast("⚠️ 本週啦啦隊訓練名額已用完（全隊訓練佔 2 個名額）！");
+          return { ok: false, reason: "cap" };
+        }
+        if (state.funds < CHEER_TRAINING.fullCost) {
+          showToast(`⚠️ 資金不足 ${CHEER_TRAINING.fullCost} 萬（現有 ${Number(state.funds).toLocaleString()} 萬）！`);
+          return { ok: false, reason: "funds" };
+        }
+        const beforeAvg = cheerAvgPop(list);
+        pushLedger("training", CHEER_TRAINING.fullCost, "💃 啦啦隊全隊應援訓練");
+        const gains = list.map(c => {
+          const actual = applyCheerPopDelta(c, cheerTrainingGain(c, CHEER_TRAINING.fullBaseGain));
+          addCheerTrend(c, actual);
+          return { id: c.id, name: c.name, gain: actual, popularity: c.popularity };
+        });
+        tr.slotsUsed += CHEER_TRAINING.weeklySlots;
+        tr.fullUsed = true;
+        const afterAvg = refreshCheerAvgSnapshot(round1(cheerAvgPop(list) - beforeAvg));
+        const best = [...gains].sort((a, b) => b.gain - a.gain)[0];
+        logNews(`💃 【啦啦隊全隊訓練】平均人氣 ${fmtPop(beforeAvg)} → ${fmtPop(afterAvg)}，${best ? `【${best.name}】提升最多（${fmtSigned1(best.gain)}）` : ""}。`);
+        SoundFX.coin();
+        renderAll();
+        showActionResult({
+          icon: "💃", title: "啦啦隊全隊訓練完成",
+          body: `全隊完成應援舞步、口號與粉絲互動訓練，平均人氣 ${fmtPop(beforeAvg)} → ${fmtPop(afterAvg)}。`,
+          details: gains.map(g => [g.name, `${fmtSigned1(g.gain)}（人氣 ${fmtPop(g.popularity)}）`])
+            .concat([["訓練費用", `-${CHEER_TRAINING.fullCost} 萬`], ["剩餘資金", `${Number(state.funds).toLocaleString()} 萬`]])
+        });
+        return { ok: true, gains, beforeAvg, afterAvg };
+      }
+      function trainCheerMember(memberId) {
+        const list = state.teamCheerleaders.SEAGULLS || [];
+        const member = list.find(c => c.id === memberId);
+        const tr = ensureCheerTrainingWeek();
+        if (!member) { showToast("⚠️ 找不到這位啦啦隊員！"); return { ok: false, reason: "missing" }; }
+        if (tr.individualIds.includes(member.id)) {
+          showToast(`⚠️ 【${member.name}】本週已接受指定特訓！`);
+          return { ok: false, reason: "already" };
+        }
+        if (tr.slotsUsed >= CHEER_TRAINING.weeklySlots) {
+          showToast("⚠️ 本週啦啦隊訓練名額已用完（每週 2 個名額）！");
+          return { ok: false, reason: "cap" };
+        }
+        if (state.funds < CHEER_TRAINING.individualCost) {
+          showToast(`⚠️ 資金不足 ${CHEER_TRAINING.individualCost} 萬（現有 ${Number(state.funds).toLocaleString()} 萬）！`);
+          return { ok: false, reason: "funds" };
+        }
+        const beforeAvg = cheerAvgPop(list);
+        const beforePop = member.popularity;
+        pushLedger("training", CHEER_TRAINING.individualCost, `💃 啦啦隊指定特訓：${member.name}`);
+        const actual = applyCheerPopDelta(member, cheerTrainingGain(member, CHEER_TRAINING.individualBaseGain));
+        addCheerTrend(member, actual);
+        tr.slotsUsed += 1;
+        tr.individualIds.push(member.id);
+        const afterAvg = refreshCheerAvgSnapshot(round1(cheerAvgPop(list) - beforeAvg));
+        logNews(`💃 【啦啦隊指定特訓】【${member.name}】人氣 ${fmtPop(beforePop)} → ${fmtPop(member.popularity)}（${fmtSigned1(actual)}）。`);
+        SoundFX.coin();
+        renderAll();
+        showActionResult({
+          icon: "✨", title: "指定特訓完成",
+          body: `【${member.name}】完成個人應援特訓，人氣 ${fmtPop(beforePop)} → ${fmtPop(member.popularity)}。`,
+          details: [["人氣提升", fmtSigned1(actual)], ["全隊平均人氣", fmtPop(afterAvg)], ["訓練費用", `-${CHEER_TRAINING.individualCost} 萬`], ["本週剩餘名額", `${CHEER_TRAINING.weeklySlots - tr.slotsUsed} / ${CHEER_TRAINING.weeklySlots}`]]
+        });
+        return { ok: true, member, gain: actual, beforePop, afterAvg };
+      }
+
+      const CHEER_EVENT_DEFS = [
+        { id: "commercial", type: "positive", icon: "🎤", title: "商演邀約", target: true,
+          body: n => `知名品牌邀請【${n}】擔任一日店長，並希望啦啦隊在活動中表演招牌應援舞。曝光度很高，但行程會占掉休息時間。`,
+          options: [
+            { label: "接受商演", desc: "主角人氣大漲、全隊受惠，並獲得演出收入。", targetDelta: 5, teamDelta: 0.8, income: [100, 190], repDelta: 0 },
+            { label: "婉拒邀約", desc: "保留體力備戰主場，主角略感失望。", targetDelta: -0.6, teamDelta: 0, income: [0, 0], repDelta: 0 }
+          ] },
+        { id: "charity", type: "positive", icon: "🤝", title: "公益應援活動", target: true,
+          body: n => `市府邀請【${n}】與啦啦隊前往社區棒球教室陪小朋友練球，媒體也會到場採訪。`,
+          options: [
+            { label: "全隊參與", desc: "花費交通與物資，全隊人氣與球團聲望提升。", targetDelta: 1.5, teamDelta: 1.4, cost: 30, repDelta: 1 },
+            { label: "婉拒活動", desc: "維持原訂訓練行程，沒有額外影響。", targetDelta: 0, teamDelta: 0, cost: 0, repDelta: 0 }
+          ] },
+        { id: "fanmeet", type: "positive", icon: "📸", title: "粉絲見面會", target: true,
+          body: n => `球迷後援會希望舉辦【${n}】主題見面會，門票與周邊預售反應熱烈。`,
+          options: [
+            { label: "舉辦見面會", desc: "主角與全隊人氣上升，並獲得活動收入。", targetDelta: 5.5, teamDelta: 1, income: [60, 120], repDelta: 0 },
+            { label: "延後舉辦", desc: "粉絲有些失望，主角人氣小幅下滑。", targetDelta: -1, teamDelta: 0, income: [0, 0], repDelta: 0 }
+          ] },
+        { id: "media", type: "positive", icon: "📺", title: "媒體專訪", target: true,
+          body: n => `體育節目想專訪【${n}】的應援日常，也會介紹港都海鷗的應援文化。`,
+          options: [
+            { label: "接受專訪", desc: "主角曝光增加，球團聲望小幅提升。", targetDelta: 4, teamDelta: 0.6, income: [25, 60], repDelta: 1 },
+            { label: "低調婉拒", desc: "專心準備比賽，沒有額外影響。", targetDelta: 0, teamDelta: 0, income: [0, 0], repDelta: 0 }
+          ] },
+        { id: "viral", type: "positive", icon: "📱", title: "應援影片爆紅", target: true,
+          body: n => `【${n}】帶領全場跳應援舞的短影音在社群爆紅，品牌與球迷都在敲碗續集。`,
+          options: [
+            { label: "加碼拍攝續集", desc: "投入製作費，全隊人氣與收入明顯提升。", targetDelta: 2, teamDelta: 2.2, income: [120, 220], cost: 70, repDelta: 1 },
+            { label: "自然發酵", desc: "不追加預算，仍能獲得一波關注。", targetDelta: 1, teamDelta: 0.9, income: [35, 75], repDelta: 0 }
+          ] },
+        { id: "rumor", type: "negative", icon: "📰", title: "負面新聞延燒", target: true,
+          body: n => `社群出現關於【${n}】的未證實爆料，雖然內容真假難辨，討論熱度正快速升高。`,
+          options: [
+            { label: "危機處理", desc: "發布澄清並安排公關應對，花費資金大幅減輕傷害。", targetDelta: -1.5, teamDelta: -0.3, cost: 90, repDelta: 0 },
+            { label: "放任不管", desc: "不花錢處理，但主角、全隊人氣與聲望都會受損。", targetDelta: -6, teamDelta: -1.5, cost: 0, repDelta: -2 }
+          ] },
+        { id: "fanconflict", type: "negative", icon: "💢", title: "粉絲衝突事件", target: true,
+          body: n => `主場活動中，部分粉絲因排隊與拍照秩序發生推擠，【${n}】也被捲入網路論戰。`,
+          options: [
+            { label: "公開致歉安撫", desc: "加強現場秩序與粉絲溝通，減輕人氣損失。", targetDelta: -0.5, teamDelta: -0.5, cost: 60, repDelta: 0 },
+            { label: "冷處理", desc: "等待熱度自然消退，但全隊與聲望受損較多。", targetDelta: -2, teamDelta: -2, cost: 0, repDelta: -2 }
+          ] },
+        { id: "injury", type: "negative", icon: "🩹", title: "隊員練習受傷", target: true,
+          body: n => `【${n}】在排練高難度舞蹈時扭傷腳踝，短期內無法完整參與應援表演。`,
+          options: [
+            { label: "完整治療復健", desc: "支付醫療與復健費用，讓她安心恢復。", targetDelta: -1, teamDelta: -0.2, cost: 75, repDelta: 0 },
+            { label: "保守休養", desc: "不追加醫療預算，曝光減少使人氣下滑較多。", targetDelta: -4, teamDelta: -0.6, cost: 0, repDelta: 0 }
+          ] },
+        { id: "contract", type: "negative", icon: "📄", title: "合約條件糾紛", target: true,
+          body: n => `【${n}】的經紀團隊對活動酬勞與肖像使用提出異議，若拖延可能影響後續出席。`,
+          options: [
+            { label: "協商和解", desc: "支付和解與補償費用，維持合作關係。", targetDelta: -0.5, teamDelta: -0.2, cost: 130, repDelta: 0 },
+            { label: "強硬拒絕", desc: "不支付額外費用，但主角、全隊與聲望受損。", targetDelta: -5, teamDelta: -1.2, cost: 0, repDelta: -1 }
+          ] },
+        { id: "late", type: "negative", icon: "⏰", title: "活動遲到風波", target: true,
+          body: n => `【${n}】因行程銜接失誤遲到公開活動，現場球迷等候多時，照片已在社群傳開。`,
+          options: [
+            { label: "公開道歉補償", desc: "安排補償互動與交通檢討，減輕負評。", targetDelta: -1, teamDelta: -0.4, cost: 45, repDelta: 0 },
+            { label: "不回應", desc: "省下處理費用，但負評持續擴散。", targetDelta: -3, teamDelta: -1.8, cost: 0, repDelta: -1 }
+          ] }
+      ];
+      let cheerEventResult = null;
+      function createCheerEvent(forceType, forceId) {
+        const list = state.teamCheerleaders.SEAGULLS || [];
+        if (!list.length) return null;
+        let def = CHEER_EVENT_DEFS.find(d => d.id === forceId);
+        if (!def) {
+          const type = forceType === "positive" || forceType === "negative"
+            ? forceType : (Math.random() < 0.55 ? "positive" : "negative");
+          const pool = CHEER_EVENT_DEFS.filter(d => d.type === type);
+          def = pick(pool);
+        }
+        const target = pick(list);
+        const scale = 0.85 + Math.random() * 0.35;
+        const options = def.options.map(opt => {
+          const income = Array.isArray(opt.income) ? randInt(opt.income[0], opt.income[1]) : 0;
+          const cost = Number(opt.cost) || 0;
+          return {
+            label: opt.label,
+            desc: opt.desc,
+            targetDelta: round1((Number(opt.targetDelta) || 0) * scale),
+            teamDelta: round1((Number(opt.teamDelta) || 0) * scale),
+            income, cost,
+            repDelta: Number(opt.repDelta) || 0
+          };
+        });
+        return {
+          uid: makeId("CE"), defId: def.id, type: def.type, icon: def.icon, title: def.title,
+          body: def.body(target.name), targetId: target.id, targetName: target.name,
+          season: state.season, week: state.week, options
+        };
+      }
+      function maybeTriggerCheerEvent(forceType, forceId) {
+        const sys = ensureCheerSystem();
+        if (sys.pendingEvent) return null;
+        if (!forceType && !forceId) {
+          if (sys.weeksSinceEvent < 2) { sys.weeksSinceEvent += 1; return null; }
+          const chance = Math.min(0.65, 0.18 + 0.09 * (sys.weeksSinceEvent - 1));
+          if (Math.random() >= chance) { sys.weeksSinceEvent += 1; return null; }
+        }
+        const ev = createCheerEvent(forceType, forceId);
+        if (!ev) return null;
+        sys.pendingEvent = ev;
+        logNews(`${ev.icon} 【啦啦隊${ev.type === "positive" ? "活動" : "事件"}】${ev.title}：請至應援舞台處理。`);
+        if (typeof document !== "undefined") {
+          setTimeout(() => { if (ensureCheerSystem().pendingEvent) openCheerEvent(); }, 350);
+        }
+        return ev;
+      }
+      function renderCheerEventModal() {
+        const backdrop = document.getElementById("cheer-event-modal");
+        if (!backdrop) return;
+        const card = document.getElementById("cheer-event-card");
+        const icon = document.getElementById("cheer-event-icon");
+        const kicker = document.getElementById("cheer-event-kicker");
+        const title = document.getElementById("cheer-event-title");
+        const body = document.getElementById("cheer-event-body");
+        const details = document.getElementById("cheer-event-details");
+        const optionsEl = document.getElementById("cheer-event-options");
+        const later = document.getElementById("btn-cheer-event-later");
+        if (cheerEventResult) {
+          const r = cheerEventResult;
+          card.className = `cheer-event-card ${r.type === "negative" ? "negative" : ""}`;
+          icon.textContent = r.icon;
+          kicker.textContent = "事件結果";
+          title.textContent = r.title;
+          body.textContent = r.resultText;
+          details.innerHTML = r.details.map(d => `<div class="result-detail-row"><span class="result-detail-label">${esc(d[0])}</span><span class="result-detail-value">${esc(d[1])}</span></div>`).join("");
+          details.style.display = "block";
+          optionsEl.innerHTML = `<button type="button" class="result-ok-btn" data-cheer-event-close="1">確定</button>`;
+          later.style.display = "none";
+          backdrop.classList.add("open");
+          return;
+        }
+        const ev = ensureCheerSystem().pendingEvent;
+        if (!ev) { backdrop.classList.remove("open"); return; }
+        card.className = `cheer-event-card ${ev.type === "negative" ? "negative" : ""}`;
+        icon.textContent = ev.icon || "💃";
+        kicker.textContent = ev.type === "positive" ? "啦啦隊活動邀約" : "啦啦隊危機事件";
+        title.textContent = ev.title;
+        body.textContent = ev.body;
+        details.style.display = "none";
+        details.innerHTML = "";
+        optionsEl.innerHTML = ev.options.map((opt, i) => {
+          const costText = opt.cost ? `費用 ${opt.cost} 萬` : opt.income ? `預估收入 ${opt.income} 萬` : "無直接費用";
+          const disabled = opt.cost && state.funds < opt.cost;
+          return `<button type="button" class="cheer-event-option" data-cheer-event-choice="${i}" ${disabled ? "disabled" : ""}><b>${esc(opt.label)}・${costText}</b><span>${esc(opt.desc)}${disabled ? "（資金不足）" : ""}</span></button>`;
+        }).join("");
+        later.style.display = "block";
+        later.textContent = "稍後處理";
+        backdrop.classList.add("open");
+      }
+      function openCheerEvent() {
+        cheerEventResult = null;
+        renderCheerEventModal();
+      }
+      function closeCheerEvent() {
+        cheerEventResult = null;
+        const backdrop = document.getElementById("cheer-event-modal");
+        if (backdrop) backdrop.classList.remove("open");
+      }
+      function chooseCheerEvent(choiceIndex) {
+        const sys = ensureCheerSystem();
+        const ev = sys.pendingEvent;
+        if (!ev) return { ok: false, reason: "none" };
+        const opt = ev.options[Number(choiceIndex)];
+        if (!opt) return { ok: false, reason: "choice" };
+        if (opt.cost && state.funds < opt.cost) {
+          showToast(`⚠️ 資金不足 ${opt.cost} 萬，無法選擇「${opt.label}」！`);
+          return { ok: false, reason: "funds" };
+        }
+        const list = state.teamCheerleaders.SEAGULLS || [];
+        const target = list.find(c => c.id === ev.targetId) || null;
+        const beforeAvg = cheerAvgPop(list);
+        const beforeRep = state.reputation;
+        let targetActual = 0;
+        list.forEach(c => {
+          let raw = Number(opt.teamDelta) || 0;
+          if (target && c.id === target.id) raw += Number(opt.targetDelta) || 0;
+          const actual = applyCheerPopDelta(c, raw);
+          if (target && c.id === target.id) targetActual = actual;
+          addCheerTrend(c, actual);
+        });
+        let fundsDelta = 0;
+        if (opt.income) { pushLedger("otherRev", opt.income, `💃 啦啦隊活動收入：${ev.title}`); fundsDelta += opt.income; }
+        if (opt.cost) { pushLedger("event", opt.cost, `💃 啦啦隊事件處理：${ev.title}（${opt.label}）`); fundsDelta -= opt.cost; }
+        if (opt.repDelta) state.reputation = clampNum(state.reputation + opt.repDelta, 0, 100);
+        const afterAvg = cheerAvgPop(list);
+        const avgDelta = round1(afterAvg - beforeAvg);
+        refreshCheerAvgSnapshot(avgDelta);
+        const resultText = ev.type === "positive"
+          ? `球團選擇「${opt.label}」，活動順利完成，球迷反應熱烈。`
+          : (Number(choiceIndex) === 0
+            ? `球團選擇「${opt.label}」，及時處理讓事件傷害降到最低。`
+            : `球團選擇「${opt.label}」，事件熱度持續延燒，形象受到影響。`);
+        const log = {
+          id: ev.uid, season: state.season, week: state.week, type: ev.type, icon: ev.icon,
+          title: ev.title, targetName: ev.targetName, choice: opt.label, result: resultText,
+          popDelta: avgDelta, targetDelta: targetActual, fundsDelta,
+          repDelta: round1(state.reputation - beforeRep)
+        };
+        sys.eventLog.unshift(log);
+        if (sys.eventLog.length > 30) sys.eventLog.length = 30;
+        sys.pendingEvent = null;
+        sys.weeksSinceEvent = 0;
+        logNews(`${ev.icon} 【啦啦隊事件結果】${ev.title}選擇「${opt.label}」，平均人氣 ${fmtSigned1(avgDelta)}。`);
+        cheerEventResult = {
+          type: ev.type, icon: ev.icon, title: `${ev.title}・${opt.label}`, resultText,
+          details: [
+            ["主角", target ? `${target.name} 人氣 ${fmtSigned1(targetActual)}（目前 ${fmtPop(target.popularity)}）` : ev.targetName],
+            ["全隊平均人氣", `${fmtPop(beforeAvg)} → ${fmtPop(afterAvg)}（${fmtSigned1(avgDelta)}）`],
+            ["資金變化", `${fundsDelta >= 0 ? "+" : ""}${fundsDelta.toLocaleString()} 萬`],
+            ["球團聲望", `${beforeRep} → ${state.reputation}`]
+          ]
+        };
+        SoundFX.coin();
+        renderAll();
+        renderCheerEventModal();
+        return { ok: true, log, avgDelta, targetActual, fundsDelta };
+      }
+      function processCheerWeekly() {
+        const sys = ensureCheerSystem();
+        const list = state.teamCheerleaders.SEAGULLS || [];
+        const beforeAvg = cheerAvgPop(list);
+        const wins = sys.pendingWeekWins || 0;
+        const losses = sys.pendingWeekLosses || 0;
+        const games = wins + losses;
+        const performance = games > 0 ? ((wins / games) - 0.5) * 2.4 : 0;
+        let streakAdj = 0;
+        if (games > 0 && state.winStreak >= 3) streakAdj = Math.min(0.5, (state.winStreak - 2) * 0.12);
+        if (games > 0 && sys.losingStreak >= 3) streakAdj -= Math.min(0.5, (sys.losingStreak - 2) * 0.12);
+        const stageLv = Math.max(1, Number(state.facilities.cheerStage) || 1);
+        const exposure = (stageLv - 1) * 0.04;
+        sys.memberTrend = {};
+        list.forEach(c => {
+          normalizeCheerMember(c);
+          const randomPart = Math.random() * 1.1 - 0.55;
+          const reversion = (CHEER_POP_REVERSION - c.popularity) * 0.018;
+          const raw = performance + streakAdj + randomPart + reversion + exposure;
+          const actual = applyCheerPopDelta(c, raw);
+          sys.memberTrend[c.id] = actual;
+        });
+        const afterAvg = cheerAvgPop(list);
+        sys.weeklyTrend = round1(afterAvg - beforeAvg);
+        sys.lastAvgPop = afterAvg;
+        sys.history.unshift({
+          season: state.season, week: state.week, avgPop: afterAvg, trend: sys.weeklyTrend,
+          wins, losses
+        });
+        if (sys.history.length > 24) sys.history.length = 24;
+        sys.pendingWeekWins = 0;
+        sys.pendingWeekLosses = 0;
+
+        // 長期人氣與聲望連動：高檔連續 4 週 +1，低檔連續 3 週 -1。
+        if (afterAvg >= 85) {
+          sys.highPopWeeks += 1;
+          sys.lowPopWeeks = 0;
+          if (sys.highPopWeeks >= 4) {
+            sys.highPopWeeks = 0;
+            if (state.reputation < 100) {
+              state.reputation = Math.min(100, state.reputation + 1);
+              logNews("⭐ 【啦啦隊人氣效應】應援團長期高人氣帶動球團形象，聲望 +1。");
+            }
+          }
+        } else if (afterAvg <= 45) {
+          sys.lowPopWeeks += 1;
+          sys.highPopWeeks = 0;
+          if (sys.lowPopWeeks >= 3) {
+            sys.lowPopWeeks = 0;
+            if (state.reputation > 0) {
+              state.reputation = Math.max(0, state.reputation - 1);
+              logNews("📉 【啦啦隊人氣警訊】應援團人氣長期低迷，球團聲望 -1。");
+            }
+          }
+        } else {
+          sys.highPopWeeks = 0;
+          sys.lowPopWeeks = 0;
+        }
+
+        const event = maybeTriggerCheerEvent();
+        return { beforeAvg, afterAvg, trend: sys.weeklyTrend, wins, losses, event };
       }
 
       function getRevenueMults() {
@@ -2127,8 +2666,8 @@
         const streakBonus = Math.min(35, Math.max(0, state.winStreak) * 4);
         const starBonus = state.starFeverGames > 0 ? 22 : 0;
         const champBonus = state.championships * 5;
-        const ticketPct = 100 + (stLv - 1) * 10 + cheer.ticketBonus + streakBonus + champBonus;
-        const merchPct = 100 + (mcLv - 1) * 12 + cheer.merchBonus + starBonus + champBonus;
+        const ticketPct = Math.max(45, 100 + (stLv - 1) * 10 + cheer.ticketBonus + streakBonus + champBonus);
+        const merchPct = Math.max(45, 100 + (mcLv - 1) * 12 + cheer.merchBonus + starBonus + champBonus);
         const sponsorBonusPct = (gmLv - 1) * 8 + champBonus;
         return { ticketPct, merchPct, sponsorBonusPct, cheer };
       }
@@ -3418,14 +3957,19 @@
 
       function settleUserGame(won, oppName, isHome) {
         const me = state.teams.SEAGULLS;
+        const cheerSys = ensureCheerSystem();
         if (won) {
           me.wins += 1;
           state.totalWins20Y += 1;
           state.winStreak += 1;
+          cheerSys.pendingWeekWins += 1;
+          cheerSys.losingStreak = 0;
         } else {
           me.losses += 1;
           state.totalLosses20Y += 1;
           state.winStreak = 0;
+          cheerSys.pendingWeekLosses += 1;
+          cheerSys.losingStreak += 1;
         }
 
         const starHits = me.roster.filter(p => !p.isPitcher && (p.isStar || (p.abilities || []).some(a => a.type === "gold")) && Math.random() < 0.24);
@@ -3571,6 +4115,7 @@
 
       function processWeeklyCycle() {
         processScoutMonth();
+        processCheerWeekly();
         const mult = getRevenueMults();
         const baseSp = 95 + state.reputation * 1.4 + state.winStreak * 8;
         const sp = Math.round(baseSp * (1 + (mult.sponsorBonusPct || 0) / 100));
@@ -3927,6 +4472,11 @@
         state.starFeverGames = 0;
         state.playoffs = null;
         state.inSeasonTraining = [];
+        const cheerSys = ensureCheerSystem();
+        cheerSys.pendingWeekWins = 0;
+        cheerSys.pendingWeekLosses = 0;
+        cheerSys.losingStreak = 0;
+        cheerSys.training = { season: state.season, week: 1, slotsUsed: 0, fullUsed: false, individualIds: [] };
 
         const retiredFA = state.releasedFA.length;
         state.releasedFA.forEach(p => {
@@ -4465,6 +5015,7 @@
         if (st === "DRAFT") pins.draft = { text: "指名中", cls: "hot" };
         if (state.pendingTrades.length > 0) pins.trade = { text: "待回覆", cls: "" };
         if (state.releasedFA.length > 0) pins.fa = { text: "可簽", cls: "ok" };
+        if (ensureCheerSystem().pendingEvent) pins.cheer = { text: "活動待回覆", cls: "hot" };
         if (st === "OFFSEASON") {
           ensureOffseasonNegotiationCycle();
           const decs = state.offseasonNegotiations.decisions;
@@ -4522,7 +5073,7 @@
           const buildings = [
             { mod: "facilities", name: "建設公司", icon: "🏗️", x: 54,  y: 70,  pw: 78, pinDx: 16, pinDy: -38, c: ["#fdba74", "#fb923c", "#f97316"], sub: "設施升級" },
             { mod: "draft",      name: "球探部",   icon: "🔭", x: 142, y: 56,  pw: 80, pinDx: 16, pinDy: -38, c: ["#c4b5fd", "#a78bfa", "#8b5cf6"], sub: `Lv.${fac.scouting || 1}・${state.scouting && state.scouting.pendingRegion ? "派遣:" + state.scouting.pendingRegion : "已調查 " + state.draftPool.filter(p => scoutLevelOf(p) > 0).length + "人"}` },
-            { mod: "cheer",      name: "應援舞台", icon: "💃", x: 280, y: 56,  pw: 78, pinDx: 16, pinDy: -38, c: ["#f9a8d4", "#f472b6", "#ec4899"], sub: `Lv.${fac.cheerStage || 1}・人氣 ${ch.avgPop}` },
+            { mod: "cheer",      name: "應援舞台", icon: "💃", x: 280, y: 56,  pw: 78, pinDx: 16, pinDy: -38, c: ["#f9a8d4", "#f472b6", "#ec4899"], sub: `Lv.${fac.cheerStage || 1}・人氣 ${fmtPop(ch.avgPopExact)} ${ch.trend > 0 ? "↑" : ch.trend < 0 ? "↓" : "→"}${fmtSigned1(ch.trend)}` },
             { mod: "ob",         name: "榮耀紀念館", icon: "🏆", x: 368, y: 70, pw: 84, pinDx: -16, pinDy: -38, c: ["#fde68a", "#facc15", "#eab308"], sub: `${state.obLegends.length} 位傳奇` },
             { mod: "training",   name: "訓練中心", icon: "🏋️", x: 46,  y: 144, pw: 78, pinDx: 16, pinDy: -38, c: ["#6ee7b7", "#34d399", "#10b981"], sub: `Lv.${fac.training || 1}・春訓/特訓` },
             { mod: "trade",      name: "交易中心", icon: "🤝", x: 376, y: 144, pw: 78, pinSide: "left", pinDx: -16, pinDy: -38, c: ["#fcd34d", "#fbbf24", "#f59e0b"], sub: stCode === "REGULAR" && state.regularGames < 100 ? `大限前 ${100 - state.regularGames} 場` : "球員交易" },
@@ -4539,7 +5090,7 @@
           container.innerHTML = `
             <div class="town-hud">
               <span class="town-chip">📅 第<b>${Math.min(20, state.season)}</b>季 W<b>${state.week}</b></span>
-              <span class="town-chip">👥 人氣 <b>${ch.avgPop}</b></span>
+              <span class="town-chip">👥 人氣 <b>${fmtPop(ch.avgPopExact)}</b> ${cheerTrendHtml(ch.trend, "啦啦隊本週人氣趨勢")}</span>
               <span class="town-chip">⭐ 聲望 <b>${state.reputation}</b></span>
               <span class="town-chip">🔥 連勝 <b>${state.winStreak}</b></span>
               <span class="town-chip">🏆 冠軍 <b>${state.championships}</b></span>
@@ -4671,7 +5222,7 @@
           { mod: "foreign",    icon: "🌎", title: "外籍洋將", sub: `登錄 ${foreignCnt}/4人`, badge: `池${state.openForeignIds.length}`, bCls: "" },
           { mod: "draft",      icon: "🎓", title: "球探部・選秀", sub: `已調查 ${state.draftPool.filter(p => scoutLevelOf(p) > 0).length} 人${state.scouting && state.scouting.pendingRegion ? "・派遣:" + state.scouting.pendingRegion : ""}`, badge: st === "DRAFT" ? "指名中" : "", bCls: "hot" },
           { mod: "fa",         icon: "🆓", title: "自由市場", sub: `釋出池 ${state.releasedFA.length}人`, badge: state.releasedFA.length > 0 ? "可簽" : "", bCls: "ok" },
-          { mod: "cheer",      icon: "💃", title: "啦啦隊", sub: `10人・預備${state.cheerReservePool.length}`, badge: `人氣${chStats.avgPop}`, bCls: "" },
+          { mod: "cheer",      icon: "💃", title: "啦啦隊", sub: `10人・預備${state.cheerReservePool.length}`, badge: ensureCheerSystem().pendingEvent ? "活動待回覆" : `人氣${fmtPop(chStats.avgPopExact)}`, bCls: "" },
           { mod: "finance",    icon: "💰", title: "財務收支", sub: `${state.funds.toLocaleString()}萬`, badge: "", bCls: "" },
           { mod: "facilities", icon: "🏗️", title: "設施建設", sub: "球場與基地", badge: "", bCls: "" },
           { mod: "ob",         icon: "🏆", title: "OB殿堂", sub: `${state.obLegends.length}位傳奇`, badge: "", bCls: "" },
@@ -5047,7 +5598,7 @@
         foreign:    ["🌎", "外籍洋將市場（100人總庫）", "每年開放約20人隨時簽約・上限4人・釋出立即回池"],
         draft:      ["🎓", "球探部・年度新人選秀", "每月派遣球探探查各縣市新人・選秀週六隊四輪真實選秀・落選續留次年"],
         fa:         ["🆓", "釋出自由球員市場", "各隊可自由簽約・春訓開訓前未簽轉退役重返選秀池"],
-        cheer:      ["💃", "啦啦隊應援團管理", "每隊10人・50人預備名單簽約汰換・加成門票與周邊"],
+        cheer:      ["💃", "啦啦隊應援團管理", "人氣波動・訓練與活動事件・連動門票周邊與聲望"],
         finance:    ["💰", "球團財務收支明細表", "主場門票・商品・贊助商收入與薪資/設施/特訓支出"],
         facilities: ["🏗️", "球場與基地設施建設", "升級港都巨蛋、訓練基地、球探、醫療與商品旗艦店"],
         ob:         ["🏆", "OB 榮耀殿堂與傳奇傳承", "退役傳奇名將師徒特性傳承指導"],
@@ -5652,29 +6203,66 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         if (key === "cheer") {
           const myCh = state.teamCheerleaders.SEAGULLS || [];
           const st = getCheerStats();
+          const sys = ensureCheerSystem();
+          const tr = ensureCheerTrainingWeek();
+          const slotsLeft = CHEER_TRAINING.weeklySlots - tr.slotsUsed;
+          const signedPct = v => `${v >= 0 ? "+" : ""}${v}%`;
           return `
             ${renderFacilityUpgradeCard("cheerStage", true)}
             <div class="card-box" style="border-color:#f472b6;">
               <div class="row-between">
                 <span style="font-weight:900;color:#f472b6;">💃 港都海鷗啦啦隊（${myCh.length}/10人）</span>
-                <span style="color:#fbbf24;font-weight:900;">平均人氣 ${st.avgPop}</span>
+                <span style="color:#fbbf24;font-weight:900;">平均人氣 ${fmtPop(st.avgPopExact)} ${cheerTrendHtml(st.trend, "本週平均人氣變化")}</span>
               </div>
-              <div style="font-size:11px;color:#fde047;">🎟️ 觀眾進場門票加成 +${st.ticketBonus}% ・ 🧢 周邊商品加成 +${st.merchBonus}%</div>
+              <div style="font-size:11px;color:#fde047;line-height:1.55;">
+                🎟️ 門票：人氣效應 ${signedPct(st.popTicketPct)}（基準 ${CHEER_POP_BASELINE}）＋人數/舞台支援 ${signedPct(st.supportTicketPct)}＝${signedPct(st.ticketBonus)}<br>
+                🧢 商品：人氣效應 ${signedPct(st.popMerchPct)}＋人數支援 ${signedPct(st.supportMerchPct)}＝${signedPct(st.merchBonus)}
+              </div>
+              <div style="font-size:10.5px;color:#94a3b8;">人氣每週依戰績、連勝／連敗與個人話題波動，並向 ${CHEER_POP_REVERSION} 回歸；長期高於 85 可提升聲望，低於 45 會拖累聲望。</div>
+              ${sys.pendingEvent ? `<button type="button" class="btn-action" style="background:#be123c;" data-cheer-open-event="1">📣 處理待回覆活動：${esc(sys.pendingEvent.title)}</button>` : ""}
+            </div>
+            <div class="card-box" style="border-color:#f9a8d4;">
+              <div class="row-between">
+                <span style="font-weight:900;color:#f9a8d4;">✨ 啦啦隊訓練</span>
+                <span style="color:#fde047;font-weight:900;">本週名額 ${slotsLeft} / ${CHEER_TRAINING.weeklySlots}</span>
+              </div>
+              <div style="font-size:11px;color:#cbd5e1;line-height:1.55;">全隊訓練 ${CHEER_TRAINING.fullCost} 萬（佔 2 名額）；指定特訓 ${CHEER_TRAINING.individualCost} 萬／人（每人每週 1 次）。人氣越高，單次漲幅越小。</div>
+              <button type="button" class="btn-action" style="background:#db2777;" data-cheer-train-team="1" ${slotsLeft < 2 || tr.fullUsed || state.funds < CHEER_TRAINING.fullCost || !myCh.length ? "disabled" : ""}>💃 全隊訓練（${CHEER_TRAINING.fullCost} 萬）</button>
             </div>
             <div class="card-box">
-              <div style="font-weight:900;color:#fff;">🌟 現役 10 人陣容（釋出後可簽入預備名單成員）</div>
-              ${myCh.map(c => `
-                <div class="row-between" style="background:#0f1d30;padding:6px 8px;border-radius:7px;">
-                  <div><b style="color:#fbcfe8;">${esc(c.name)}</b> <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span> <b style="color:#fbbf24;font-size:10.5px;">人氣${c.popularity}</b></div>
-                  <button type="button" class="btn-action btn-sm btn-red" data-rel-ch="${c.id}">釋出</button>
-                </div>
-              `).join("")}
+              <div style="font-weight:900;color:#fff;">🌟 現役陣容（人氣與本週變化）</div>
+              ${myCh.length ? myCh.map(c => {
+                const trained = tr.individualIds.includes(c.id);
+                return `
+                <div class="cheer-member-row">
+                  <div class="cheer-member-main">
+                    <b style="color:#fbcfe8;">${esc(c.name)}</b>
+                    <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span>
+                    <b style="color:#fbbf24;font-size:11px;">人氣 ${fmtPop(c.popularity)}</b>
+                    ${cheerTrendHtml(sys.memberTrend[c.id] || 0, `${c.name} 本週人氣變化`)}
+                  </div>
+                  <div class="cheer-member-actions">
+                    <button type="button" class="btn-action btn-sm" style="background:#9333ea;" data-cheer-train-one="${c.id}" ${trained || slotsLeft < 1 || state.funds < CHEER_TRAINING.individualCost ? "disabled" : ""}>${trained ? "已特訓" : `特訓 ${CHEER_TRAINING.individualCost}萬`}</button>
+                    <button type="button" class="btn-action btn-sm btn-red" data-rel-ch="${c.id}">釋出</button>
+                  </div>
+                </div>`;
+              }).join("") : `<div style="color:#94a3b8;">目前沒有現役啦啦隊員，請從預備名單簽約。</div>`}
+            </div>
+            <div class="card-box">
+              <div style="font-weight:900;color:#f9a8d4;">🗂️ 啦啦隊事件紀錄</div>
+              ${sys.eventLog.length ? sys.eventLog.slice(0, 8).map(log => `
+                <div class="cheer-log-row">
+                  <b>${esc(log.icon || "💃")} ${esc(log.title)}</b>
+                  <span style="color:#94a3b8;">第${log.season}季 W${log.week}・${esc(log.targetName || "")}・選擇「${esc(log.choice)}」</span><br>
+                  <span style="color:#cbd5e1;">平均人氣 ${fmtSigned1(log.popDelta)}・資金 ${log.fundsDelta >= 0 ? "+" : ""}${Number(log.fundsDelta || 0).toLocaleString()} 萬・聲望 ${fmtSigned1(log.repDelta)}</span>
+                </div>`).join("") : `<div style="color:#94a3b8;font-size:11px;">尚無事件紀錄。活動與危機事件會在週結算時隨機出現。</div>`}
+              ${sys.history.length ? `<div style="font-size:10.5px;color:#94a3b8;">近期平均人氣：${sys.history.slice(0, 6).map(h => `W${h.week} ${fmtPop(h.avgPop)}（${fmtSigned1(h.trend)}）`).join(" → ")}</div>` : ""}
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#38bdf8;">✨ 啦啦隊預備名單（共 ${state.cheerReservePool.length} 人）</div>
               ${state.cheerReservePool.slice(0, 25).map(c => `
                 <div class="row-between" style="background:#0f1d30;padding:6px 8px;border-radius:7px;">
-                  <div><b>${esc(c.name)}</b> <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span> <b style="color:#f472b6;font-size:10.5px;">人氣${c.popularity}</b></div>
+                  <div><b>${esc(c.name)}</b> <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span> <b style="color:#f472b6;font-size:10.5px;">人氣${fmtPop(c.popularity)}</b></div>
                   <button type="button" class="btn-action btn-sm" style="background:#db2777;" data-sign-ch="${c.id}" ${myCh.length>=10?"disabled":""}>簽約</button>
                 </div>
               `).join("")}
@@ -5686,7 +6274,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           const f = state.finance;
           const m = getRevenueMults();
           const tIn = f.ticketRev + f.merchRev + f.sponsorRev + f.otherRev;
-          const tOut = f.playerSalExp + f.cheerSalExp + f.facilityExp + f.trainingExp;
+          const tOut = f.playerSalExp + f.cheerSalExp + f.facilityExp + f.trainingExp + (Number(f.eventExp) || 0);
           return `
             ${renderFacilityUpgradeCard("merchStore", true)}
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;">
@@ -5696,8 +6284,13 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#fbbf24;">🔥 商業熱潮即時加成</div>
-              <div>🎟️ 主場門票倍率：<b>${m.ticketPct}%</b>（連勝 ${state.winStreak} 場 · 啦啦隊 +${m.cheer.ticketBonus}%）</div>
-              <div>🧢 周邊商品倍率：<b>${m.merchPct}%</b>（球星熱賣剩 ${state.starFeverGames} 場 · 啦啦隊 +${m.cheer.merchBonus}%）</div>
+              <div>🎟️ 主場門票倍率：<b>${m.ticketPct}%</b>（連勝 ${state.winStreak} 場）</div>
+              <div class="row-between"><span>💃 啦啦隊人氣加成（門票）</span><b>${m.cheer.popTicketPct >= 0 ? "+" : ""}${m.cheer.popTicketPct}%</b></div>
+              <div class="row-between"><span>💃 人數／應援舞台支援（門票）</span><b>+${m.cheer.supportTicketPct}%</b></div>
+              <div>🧢 周邊商品倍率：<b>${m.merchPct}%</b>（球星熱賣剩 ${state.starFeverGames} 場）</div>
+              <div class="row-between"><span>💃 啦啦隊人氣加成（商品）</span><b>${m.cheer.popMerchPct >= 0 ? "+" : ""}${m.cheer.popMerchPct}%</b></div>
+              <div class="row-between"><span>💃 人數支援（商品）</span><b>+${m.cheer.supportMerchPct}%</b></div>
+              <div style="font-size:10.5px;color:#94a3b8;">平均人氣 ${fmtPop(m.cheer.avgPopExact)}（本週 ${fmtSigned1(m.cheer.trend)}），以 ${CHEER_POP_BASELINE} 為基準；高於基準增加收入，低於基準扣減收入。</div>
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#38bdf8;">📊 球團財務收支分項明細</div>
@@ -5708,7 +6301,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               <div class="row-between" style="color:#fda4af;"><span>💼 球員薪資支出</span><b>-${f.playerSalExp.toLocaleString()} 萬</b></div>
               <div class="row-between" style="color:#fda4af;"><span>💃 啦啦隊薪資支出</span><b>-${f.cheerSalExp.toLocaleString()} 萬</b></div>
               <div class="row-between" style="color:#fda4af;"><span>🏗️ 設施建設支出</span><b>-${f.facilityExp.toLocaleString()} 萬</b></div>
-              <div class="row-between" style="color:#fda4af;"><span>🏋️ 特訓基地支出</span><b>-${f.trainingExp.toLocaleString()} 萬</b></div>
+              <div class="row-between" style="color:#fda4af;"><span>🏋️ 特訓／啦啦隊訓練支出</span><b>-${f.trainingExp.toLocaleString()} 萬</b></div>
+              <div class="row-between" style="color:#fda4af;"><span>💃 啦啦隊活動事件支出</span><b>-${(Number(f.eventExp) || 0).toLocaleString()} 萬</b></div>
             </div>
           `;
         }
@@ -6153,6 +6747,14 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             return;
           }
 
+          if (e.target.closest("[data-cheer-train-team]")) { trainCheerTeam(); return; }
+          const trainOne = e.target.closest("[data-cheer-train-one]");
+          if (trainOne) { trainCheerMember(trainOne.getAttribute("data-cheer-train-one")); return; }
+          if (e.target.closest("[data-cheer-open-event]")) { openCheerEvent(); return; }
+          const cheerChoice = e.target.closest("[data-cheer-event-choice]");
+          if (cheerChoice) { chooseCheerEvent(Number(cheerChoice.getAttribute("data-cheer-event-choice"))); return; }
+          if (e.target.closest("[data-cheer-event-close]") || e.target.closest("#btn-cheer-event-later")) { closeCheerEvent(); return; }
+
           const relCh = e.target.closest("[data-rel-ch]");
           if (relCh) {
             const cid = relCh.getAttribute("data-rel-ch");
@@ -6161,6 +6763,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             if (idx !== -1) {
               const [c] = list.splice(idx, 1);
               state.cheerReservePool.unshift(c);
+              delete ensureCheerSystem().memberTrend[c.id];
+              refreshCheerAvgSnapshot(0);
               renderAll();
               showActionResult({ icon: "💃", title: "啦啦隊異動", body: `【${c.name}】已釋出回預備名單。`, details: [["啦啦隊人數", `${list.length} / 10`]] });
             }
@@ -6176,6 +6780,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             if (idx !== -1) {
               const [c] = state.cheerReservePool.splice(idx, 1);
               list.push(c);
+              ensureCheerSystem().memberTrend[c.id] = 0;
+              refreshCheerAvgSnapshot(0);
               SoundFX.coin();
               renderAll();
               showActionResult({ icon: "💃", title: "歡迎加入", body: `歡迎【${c.name}】加入港都海鷗啦啦隊！`, details: [["啦啦隊人數", `${list.length} / 10`]] });
