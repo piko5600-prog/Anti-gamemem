@@ -1,5 +1,5 @@
 // 榮耀球團：王牌經理人 — 離線快取
-const CACHE_NAME = 'glory-club-v9-cache';
+const CACHE_NAME = 'glory-club-v12-cache';
 const NAV_TIMEOUT_MS = 2500;
 // v6: with no cache at all, also cap the network wait; on timeout serve a waiting page
 // (auto-retries) while the real download continues in the background into the cache.
