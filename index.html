@@ -3675,10 +3675,57 @@
         return players.map(tradePlayerValue).sort((a, b) => b - a)
           .reduce((s, v, i) => s + v * (weights[i] || 0.6), 0);
       }
-      function tradeAccepted(myPlayers, theirPlayers, cash) {
+      // v20：AI 自動騰位——交易後 AI 正式名單超過 60 人時，自動騰出名額：
+      // 優先把最弱二軍球員移入其育成名單（育成有名額時），育成滿額則釋出最弱二軍至自由市場
+      // （洋將回外籍池）。騰位對象排除交易包裹球員與 OB；一軍球員僅在二軍不足且 OVR<70
+      // （非主力）時才列入候選。騰位成本計入 AI 接受門檻：移入育成＝該球員價值×0.35
+      // （人還在隊上、損失即戰力與名額彈性），釋出＝價值×0.85（近乎全損，僅省薪資）。
+      // 凍結期（33–34 週）只凍結升格，不影響移入育成騰位。
+      function tradeMakeRoomPlan(team, incomingCount, outgoingIds) {
+        if (!team) return { excess: 0, moves: [], cost: 0 };
+        const excess = team.roster.length - (outgoingIds || []).length + (incomingCount || 0) - 60;
+        if (excess <= 0) return { excess: 0, moves: [], cost: 0 };
+        const exclude = new Set(outgoingIds || []);
+        const cand = team.roster.filter(p => !p.isOB && !exclude.has(p.id));
+        const byValue = (a, b) => tradePlayerValue(a) - tradePlayerValue(b);
+        const farm = cand.filter(p => p.squad !== "FIRST").sort(byValue);
+        const firstWeak = cand.filter(p => p.squad === "FIRST" && playerOVR(p) < 70).sort(byValue);
+        const ordered = [...farm, ...firstWeak];
+        let devSpace = Math.max(0, DEV_LIMIT - devListOf(team.id).length);
+        const moves = [];
+        for (const p of ordered) {
+          if (moves.length >= excess) break;
+          const action = devSpace > 0 ? "DEV" : "RELEASE";
+          if (action === "DEV") devSpace -= 1;
+          moves.push({ player: p, action, cost: tradePlayerValue(p) * (action === "DEV" ? 0.35 : 0.85) });
+        }
+        return { excess, moves, cost: moves.reduce((s, m) => s + m.cost, 0) };
+      }
+      function tradeAccepted(myPlayers, theirPlayers, cash, partnerId) {
         const give = tradePackageValue(myPlayers) + (Number(cash) || 0) * 0.12;
         const get = tradePackageValue(theirPlayers);
-        return give >= get * 0.95;
+        let roomCost = 0;
+        if (partnerId && state.teams[partnerId]) {
+          roomCost = tradeMakeRoomPlan(state.teams[partnerId], myPlayers.length, theirPlayers.map(p => p.id)).cost;
+        }
+        return give >= get * 0.95 + roomCost;
+      }
+      // 釋出正式名單球員（AI 騰位用；洋將回外籍池、其餘進自由市場，比照既有釋出規則）
+      function releaseFormalPlayer(teamId, pid) {
+        const team = state.teams[teamId];
+        if (!team) return { ok: false };
+        const idx = team.roster.findIndex(p => p.id === pid);
+        if (idx === -1) return { ok: false };
+        const [p] = team.roster.splice(idx, 1);
+        state.inSeasonTraining = (state.inSeasonTraining || []).filter(s => s.playerId !== p.id);
+        if (p.isForeign) {
+          p.team = "FOREIGN_POOL"; p.squad = "FARM";
+          if (!state.openForeignIds.includes(p.id)) state.openForeignIds.push(p.id);
+        } else {
+          p.team = "FREE_AGENT"; p.squad = "FARM";
+          state.releasedFA.unshift(p);
+        }
+        return { ok: true, player: p };
       }
       const TRADE_POS_GROUPS = [["ALL", "全部"], ["P", "投手"], ["C", "捕手"], ["IF", "內野"], ["OF", "外野"]];
       function tradePosGroup(p) {
@@ -3750,9 +3797,16 @@
         const cash = Number(tradeCash) || 0;
         const myVal = Math.round(tradePackageValue(mine) + cash * 0.12);
         const theirVal = Math.round(tradePackageValue(theirs));
+        const plan = tradeMakeRoomPlan(state.teams[tradePartnerId], mine.length, theirs.map(p => p.id));
+        const devN = plan.moves.filter(m => m.action === "DEV").length;
+        const relN = plan.moves.filter(m => m.action === "RELEASE").length;
+        const roomLine = plan.excess > 0
+          ? `<div style="font-size:11px;color:#fbbf24;">⚠️ 對方正式名單將超額 ${plan.excess} 人：成交時 AI 自動騰位（移入育成 ${devN} 人／釋出 ${relN} 人），騰位成本 +${Math.round(plan.cost)} 計入 AI 接受門檻</div>`
+          : "";
         return block("📤 我方送出", mine, "（未選・可純現金）")
           + block("📥 對方送出", theirs, "（未選）")
-          + `<div class="row-between" style="border-top:1px solid #1e293b;padding-top:4px;"><span>包裹價值對照（含現金）</span><b>我方 ${myVal} vs 對方 ${theirVal}</b></div>`;
+          + `<div class="row-between" style="border-top:1px solid #1e293b;padding-top:4px;"><span>包裹價值對照（含現金）</span><b>我方 ${myVal} vs 對方 ${theirVal}</b></div>`
+          + roomLine;
       }
       function refreshTradeSide(side) {
         const grid = document.getElementById(`trade-grid-${side}`);
@@ -4520,8 +4574,13 @@
             tr.weeksLeft -= 1;
             if (tr.weeksLeft <= 0) {
               if (tr.accepted) {
-                applyTrade(tr);
-                logNews(`🤝 【交易成交】與【${state.teams[tr.partnerId].name}】的交易案完成過戶！`);
+                const res = applyTrade(tr);
+                if (res.ok) {
+                  const roomTxt = res.madeRoom.length
+                    ? `【${state.teams[tr.partnerId].name}】為騰出名額，${res.madeRoom.map(m => m.action === "DEV" ? `將【${m.name}】移入育成名單` : `釋出【${m.name}】至自由市場`).join("、")}。`
+                    : "";
+                  logNews(`🤝 【交易成交】與【${state.teams[tr.partnerId].name}】的交易案完成過戶！${roomTxt}`);
+                }
               } else {
                 logNews(`❌ 【交易婉拒】【${state.teams[tr.partnerId].name}】婉拒了本次交易提案。`);
               }
@@ -4916,17 +4975,24 @@
       function applyTrade(tr) {
         const me = state.teams.SEAGULLS;
         const them = state.teams[tr.partnerId];
-        if (!me || !them) return;
+        if (!me || !them) return { ok: false, madeRoom: [] };
         const outP = (tr.myIds || []).map(id => me.roster.find(p => p.id === id)).filter(Boolean);
         const inP  = (tr.theirIds || []).map(id => them.roster.find(p => p.id === id)).filter(Boolean);
         if (me.roster.length - outP.length + inP.length > 60) {
           logNews("⚠️ 交易後我方將超過 60 人編制上限，交易自動取消。");
-          return;
+          return { ok: false, madeRoom: [] };
         }
-        if (them.roster.length - inP.length + outP.length > 60) {
-          logNews(`⚠️ 交易後【${them.name}】將超過 60 人編制上限，交易自動取消。`);
-          return;
+        // v20：AI 超額自動騰位（最弱二軍先移入育成、育成滿額改釋出），不再取消交易
+        const plan = tradeMakeRoomPlan(them, outP.length, inP.map(p => p.id));
+        if (plan.moves.length < plan.excess) {
+          logNews(`⚠️ 【${them.name}】無可騰位球員，交易自動取消。`);
+          return { ok: false, madeRoom: [] };
         }
+        const madeRoom = [];
+        plan.moves.forEach(m => {
+          const r = m.action === "DEV" ? moveToDevelopment(them.id, m.player.id) : releaseFormalPlayer(them.id, m.player.id);
+          if (r.ok) madeRoom.push({ name: m.player.name, action: m.action });
+        });
         outP.forEach(p => {
           me.roster = me.roster.filter(x => x.id !== p.id);
           p.team = them.id;
@@ -4942,6 +5008,7 @@
         repairLineup(state);
         if (tr.cash > 0) pushLedger("otherRev", -tr.cash, `交易現金支付予【${them.name}】`);
         else if (tr.cash < 0) pushLedger("otherRev", Math.abs(tr.cash), `交易現金收入自【${them.name}】`);
+        return { ok: true, madeRoom };
       }
 
       function finishInSeasonTraining() {
@@ -6479,7 +6546,7 @@
               <select class="select-dark" id="sel-trade-team">
                 ${TEAMS_CONFIG.filter(t => !t.isUser).map(t => `<option value="${t.id}" ${t.id === tradePartnerId ? "selected" : ""}>交易對象：${esc(t.name)}</option>`).join("")}
               </select>
-              <div style="font-size:10.5px;color:#94a3b8;">點球員圖卡看詳細資訊；按圖卡下方按鈕加入／移出交易包裹（雙方各最多 ${TRADE_PACKAGE_LIMIT} 人，支援多換一／一換多，可附加現金）。育成球員未升格前不可交易。</div>
+              <div style="font-size:10.5px;color:#94a3b8;">點球員圖卡看詳細資訊；按圖卡下方按鈕加入／移出交易包裹（雙方各最多 ${TRADE_PACKAGE_LIMIT} 人，支援多換一／一換多，可附加現金）。育成球員未升格前不可交易。對方名單超額時，成交後 AI 會自動騰位（最弱二軍移入育成或釋出），騰位成本計入 AI 評估。</div>
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#7dd3fc;">📤 我方送出（${esc(state.teams.SEAGULLS.name)}）</div>
@@ -6502,7 +6569,12 @@
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#cbd5e1;">⏳ 待回覆交易案（${state.pendingTrades.length}）</div>
-              ${state.pendingTrades.length === 0 ? `<div style="color:#94a3b8;">目前無待回覆交易案。</div>` : state.pendingTrades.map(t => `<div>與【${esc(state.teams[t.partnerId].name)}】協商中（剩餘 ${t.weeksLeft} 週回覆）</div>`).join("")}
+              ${state.pendingTrades.length === 0 ? `<div style="color:#94a3b8;">目前無待回覆交易案。</div>` : state.pendingTrades.map(t => {
+                const partner = state.teams[t.partnerId];
+                const nameOf = (teamId, id) => { const p = ((state.teams[teamId] || {}).roster || []).find(x => x.id === id); return p ? esc(p.name) : "（球員）"; };
+                const excess = partner ? partner.roster.length - (t.theirIds || []).length + (t.myIds || []).length - 60 : 0;
+                return `<div>與【${esc(partner.name)}】協商中（剩餘 ${t.weeksLeft} 週回覆）：我方送出 ${(t.myIds || []).map(id => nameOf("SEAGULLS", id)).join("、") || "（純現金）"} ⇄ 對方送出 ${(t.theirIds || []).map(id => nameOf(t.partnerId, id)).join("、") || "（無）"}${t.cash ? `・現金 ${Number(t.cash).toLocaleString()} 萬` : ""}${excess > 0 ? `・成交時對方自動騰位 ${excess} 人` : ""}</div>`;
+              }).join("")}
             </div>
           `;
         }
@@ -7206,11 +7278,10 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               showToast(`⚠️ 交易後我方正式名單將達 ${meT.roster.length - myPlayers.length + theirPlayers.length} 人，超過 60 人上限！可先將球員移入育成名單騰位。`);
               return;
             }
-            if (themT.roster.length - theirPlayers.length + myPlayers.length > 60) {
-              showToast(`⚠️ 交易後【${themT.name}】正式名單將達 ${themT.roster.length - theirPlayers.length + myPlayers.length} 人，超過 60 人上限！`);
-              return;
-            }
-            const accepted = tradeAccepted(myPlayers, theirPlayers, cash);
+            // v20：對方超額不再擋下提案——成交時 AI 自動騰位（成本已計入評估）；
+            // 我方超額維持擋下，由玩家自行決定騰位，不自動處理玩家名單。
+            const accepted = tradeAccepted(myPlayers, theirPlayers, cash, tradePartnerId);
+            const roomPlan = tradeMakeRoomPlan(themT, myPlayers.length, theirPlayers.map(p => p.id));
             state.pendingTrades.push({
               partnerId: tradePartnerId,
               myIds: myPlayers.map(p => p.id),
@@ -7225,7 +7296,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               icon: "📨",
               title: "交易提案已送出",
               body: `已向【${state.teams[tradePartnerId].name}】提出交易，AI 將於 1 週（5 場）後回覆。`,
-              details: [["我方送出", myPlayers.length ? myPlayers.map(p => p.name).join("、") : "（純現金）"], ["對方送出", theirPlayers.length ? theirPlayers.map(p => p.name).join("、") : "（無）"], ["附帶現金", `${cash.toLocaleString()} 萬`]]
+              details: [["我方送出", myPlayers.length ? myPlayers.map(p => p.name).join("、") : "（純現金）"], ["對方送出", theirPlayers.length ? theirPlayers.map(p => p.name).join("、") : "（無）"], ["附帶現金", `${cash.toLocaleString()} 萬`], ...(roomPlan.excess > 0 ? [["對方騰位", `成交時 AI 將自動騰位 ${roomPlan.excess} 人（移入育成 ${roomPlan.moves.filter(m => m.action === "DEV").length} 人／釋出 ${roomPlan.moves.filter(m => m.action === "RELEASE").length} 人），騰位成本已計入 AI 評估`]] : [])]
             });
             return;
           }
