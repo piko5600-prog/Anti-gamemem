@@ -482,6 +482,13 @@
     .trade-chip { border: 1px solid #334155; background: #0f1e32; color: #94a3b8; font-size: 11px; font-weight: 900; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
     .trade-chip.on { background: #0284c7; border-color: #38bdf8; color: #fff; }
     .trade-empty { grid-column: 1 / -1; color: #94a3b8; font-size: 11px; padding: 8px 0; text-align: center; }
+    /* v19 育成培訓名單 */
+    .dev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .dev-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .dev-cell .pcard { width: 100%; }
+    .dev-btns { display: flex; gap: 4px; }
+    .dev-btns .trade-pick { flex: 1 1 0; }
+    .trade-pick:disabled { opacity: .45; cursor: not-allowed; }
     .pcard.pc-empty {
       background: rgba(248,250,252,0.55); border: 2px dashed #94a3b8; color: #64748b;
       display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 76px;
@@ -2065,8 +2072,8 @@
       let currentModalKey = null;
       let rosterFilter = "FIRST";
       let tradePartnerId = "LIONS";
-      let tradeSelMy = null;        // v17 交易包裹：我方選定球員 id（單選，沿用一對一邏輯）
-      let tradeSelTheir = null;     // v17 交易包裹：對方選定球員 id
+      let tradeSelMy = [];          // v18 交易包裹：我方選定球員 id 陣列（多選，上限各 3 人）
+      let tradeSelTheir = [];       // v18 交易包裹：對方選定球員 id 陣列
       let tradeCash = 0;            // v17 交易附加現金（萬）
       let tradeFilterMy = { pos: "ALL", sort: "OVR", q: "" };
       let tradeFilterTheir = { pos: "ALL", sort: "OVR", q: "" };
@@ -2094,7 +2101,7 @@
           for (let i = 0; i < 32; i++) {
             roster.push(createPlayer({ team: tc.id, squad: "FARM", isPitcher: i < 15, tier: "REGULAR", age: randInt(19, 25) }));
           }
-          teams[tc.id] = { ...tc, roster, wins: 0, losses: 0 };
+          teams[tc.id] = { ...tc, roster, development: [], wins: 0, losses: 0 };
         });
 
         const foreignPool100 = [];
@@ -2248,6 +2255,21 @@
         Object.values(merged.teams).forEach(t => { if (t && Array.isArray(t.roster)) t.roster.forEach(ensureV9Fields); });
         [merged.foreignPool100, merged.u18Pool, merged.draftPool, merged.releasedFA, merged.obLegends].forEach(arr => {
           if (Array.isArray(arr)) arr.forEach(ensureV9Fields);
+        });
+        // v19：育成培訓名單正規化（舊存檔補空名單；上限 5 人，超額者釋出至自由市場，不洗既有名單）
+        Object.values(merged.teams).forEach(t => {
+          if (!t || typeof t !== "object") return;
+          if (!Array.isArray(t.development)) t.development = [];
+          t.development = t.development.filter(p => p && typeof p === "object" && p.id);
+          t.development.forEach(p => {
+            ensurePlayerStats(p); ensureV9Fields(p);
+            p.team = t.id; p.squad = "DEV";
+          });
+          while (t.development.length > 5) {
+            const rel = t.development.pop();
+            rel.team = "FREE_AGENT"; rel.squad = "FARM";
+            merged.releasedFA.unshift(rel);
+          }
         });
         repairLineup(merged);
 
@@ -3509,10 +3531,155 @@
           <span class="pc-info" data-pcard="${p.id}" title="球員資訊">📊</span>
         </div>`;
       }
-      // ==================== v17：交易中心圖卡化 ====================
-      // 雙邊球員改圖卡格（沿用 v13 pcardHtml）：點圖卡本體開 v14 球員資訊，
-      // 卡下按鈕加入／移出交易包裹（維持原一對一＋現金邏輯與 AI 評估公式不動）。
+      // ==================== v19：育成培訓名單（每隊最多 5 人，不占 60 人正式名單） ====================
+      // 育成球員存於 team.development（squad="DEV"），不在 roster 內：
+      // 天然不進一二軍編成、比賽名單與交易名單；可參加二軍培訓成長與特訓。
+      // 選秀前兩週（第 33、34 週；選秀第 35 週）凍結「育成→正式」升格，移入與釋出不受影響。
+      const DEV_LIMIT = 5;
+      function devListOf(teamId) {
+        const t = state && state.teams ? state.teams[teamId] : null;
+        if (!t) return [];
+        if (!Array.isArray(t.development)) t.development = [];
+        return t.development;
+      }
+      function isDevFrozen() { return state.week === 33 || state.week === 34; }
+      function moveToDevelopment(teamId, pid) {
+        const team = state.teams[teamId];
+        if (!team) return { ok: false, msg: "球隊不存在。" };
+        const dev = devListOf(teamId);
+        if (dev.length >= DEV_LIMIT) return { ok: false, msg: `育成培訓名單已滿 ${DEV_LIMIT} 人！` };
+        const idx = team.roster.findIndex(p => p.id === pid);
+        if (idx === -1) return { ok: false, msg: "該球員不在正式名單中。" };
+        const [p] = team.roster.splice(idx, 1);
+        p.squad = "DEV";
+        dev.push(p);
+        if (teamId === "SEAGULLS") repairLineup(state);
+        return { ok: true, player: p };
+      }
+      function promoteFromDevelopment(teamId, pid, silent) {
+        const team = state.teams[teamId];
+        if (!team) return { ok: false, msg: "球隊不存在。" };
+        if (isDevFrozen()) return { ok: false, msg: "選秀前兩週（第 33、34 週）凍結育成升格，選秀結束後恢復。" };
+        if (team.roster.length >= 60) return { ok: false, msg: "正式名單已滿 60 人，請先釋出或移出球員再升格。" };
+        const dev = devListOf(teamId);
+        const idx = dev.findIndex(p => p.id === pid);
+        if (idx === -1) return { ok: false, msg: "該球員不在育成名單中。" };
+        const p = dev[idx];
+        if (p.isForeign && team.roster.filter(x => x.isForeign).length >= 4) {
+          return { ok: false, msg: "外籍洋將已達 4 人上限，無法升格洋將育成球員。" };
+        }
+        dev.splice(idx, 1);
+        p.squad = team.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
+        team.roster.push(p);
+        if (!silent) logNews(`🌱 【育成升格】${team.name}【${p.name}】登錄正式名單（${p.squad === "FIRST" ? "一軍" : "二軍"}）！`);
+        return { ok: true, player: p };
+      }
+      function releaseFromDevelopment(teamId, pid, silent) {
+        const team = state.teams[teamId];
+        if (!team) return { ok: false, msg: "球隊不存在。" };
+        const dev = devListOf(teamId);
+        const idx = dev.findIndex(p => p.id === pid);
+        if (idx === -1) return { ok: false, msg: "該球員不在育成名單中。" };
+        const [p] = dev.splice(idx, 1);
+        state.inSeasonTraining = (state.inSeasonTraining || []).filter(s => s.playerId !== p.id);
+        if (p.isForeign) {
+          p.team = "FOREIGN_POOL"; p.squad = "FARM";
+          if (!state.openForeignIds.includes(p.id)) state.openForeignIds.push(p.id);
+        } else {
+          p.team = "FREE_AGENT"; p.squad = "FARM";
+          state.releasedFA.unshift(p);
+        }
+        if (!silent) logNews(`🌱 【育成釋出】${team.name}釋出育成球員【${p.name}】。`);
+        return { ok: true, player: p };
+      }
+      // 二軍培訓週成長：二軍與育成球員同享（經驗累積滿 100 點隨機關鍵能力 +1，年輕者較快）
+      function processDevelopmentGrowth() {
+        Object.values(state.teams).forEach(tm => {
+          const trainees = [...(tm.roster || []).filter(p => p.squad === "FARM" && !p.isOB), ...devListOf(tm.id)];
+          trainees.forEach(p => {
+            const age = Number(p.age) || 25;
+            const rate = age <= 23 ? 1 : age <= 27 ? 0.55 : 0.25;
+            p.devExp = (Number(p.devExp) || 0) + (8 + Math.random() * 7) * rate;
+            while (p.devExp >= 100) {
+              p.devExp -= 100;
+              if (p.isPitcher) {
+                if (Math.random() < 0.6) p.control = Math.min(95, (Number(p.control) || 55) + 1);
+                else { p.stamina = Math.min(95, (Number(p.stamina) || 55) + 1); syncPitchRole(p); }
+              } else {
+                const k = pick(["contact", "power", "speed", "fielding"]);
+                p[k] = Math.min(95, (Number(p[k]) || 55) + 1);
+              }
+            }
+          });
+        });
+      }
+      // AI 球隊育成管理：名單有洞或育成好手達標時升格補洞；育成滿額且末位老化低潛力時釋出騰位
+      function aiManageDevelopment() {
+        TEAMS_CONFIG.filter(t => !t.isUser).forEach(tc => {
+          const tm = state.teams[tc.id];
+          if (!tm) return;
+          const dev = devListOf(tc.id);
+          if (!isDevFrozen() && tm.roster.length < 60 && dev.length) {
+            const best = [...dev].sort((a, b) => playerOVR(b) - playerOVR(a))[0];
+            if (tm.roster.length <= 56 || playerOVR(best) >= 72) promoteFromDevelopment(tc.id, best.id, true);
+          }
+          if (devListOf(tc.id).length >= DEV_LIMIT) {
+            const weak = [...devListOf(tc.id)].sort((a, b) => playerOVR(a) - playerOVR(b))[0];
+            if (weak && (Number(weak.age) || 0) >= 28 && playerOVR(weak) < 62) releaseFromDevelopment(tc.id, weak.id, true);
+          }
+        });
+      }
+      function renderDevelopmentCard() {
+        const me = state.teams.SEAGULLS;
+        const dev = devListOf("SEAGULLS");
+        const frozen = isDevFrozen();
+        const slots = [];
+        for (let i = 0; i < DEV_LIMIT; i++) {
+          const p = dev[i];
+          if (!p) {
+            slots.push(`<div class="dev-cell">${pcardHtml(null, { slotLabel: "育成空缺" })}</div>`);
+          } else {
+            const posLabel = p.isPitcher ? (PITCH_ROLE_LABELS[pitchRoleOf(p)] || "投手") : (p.pos || "");
+            slots.push(`<div class="dev-cell">
+              ${pcardHtml(p, { attrs: `data-pcard="${p.id}"`, posLabel, slotLabel: `${p.age}歲・年薪${Number(p.salary) || 0}萬・育成` })}
+              <div class="dev-btns">
+                <button type="button" class="trade-pick" data-dev-promote="${p.id}" ${frozen || me.roster.length >= 60 ? "disabled" : ""}>⬆️ 升正式</button>
+                <button type="button" class="trade-pick" data-dev-release="${p.id}">釋出</button>
+              </div>
+            </div>`);
+          }
+        }
+        return `<div class="card-box" style="border-color:#34d399;">
+          <div class="row-between">
+            <span style="font-weight:900;color:#34d399;">🌱 育成培訓名單（${dev.length}/${DEV_LIMIT}）</span>
+            <span style="font-size:11px;color:#fbbf24;font-weight:800;">正式名單 ${me.roster.length}/60</span>
+          </div>
+          <div style="font-size:10.5px;color:#94a3b8;">育成球員不占 60 人正式名單，可參加二軍培訓與特訓；未升格前不進一二軍編成與交易名單。正式名單球員可在下方名單列按「移入育成」；任何時候可調整，僅選秀前兩週（第 33、34 週）凍結升格。</div>
+          ${frozen ? `<div style="background:#451a03;border:1px solid #f59e0b;color:#fcd34d;border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:900;">🧊 凍結期：第 ${state.week} 週為選秀前兩週，育成升格暫停（移入育成與釋出不受影響），選秀結束後恢復。</div>` : ""}
+          <div class="dev-grid">${slots.join("")}</div>
+        </div>`;
+      }
+
+      // ==================== v17 交易中心圖卡化／v18 多換一包裹 ====================
+      // 雙邊球員圖卡格（沿用 v13 pcardHtml）：點圖卡本體開 v14 球員資訊，
+      // 卡下按鈕多選加入／移出交易包裹（雙方各上限 3 人，支援多換一／一換多／多換多＋附加現金）。
       // 篩選／排序／搜尋只影響顯示，已選包裹不受影響；局部更新 DOM 不重繪整個模組（保捲動與輸入焦點）。
+      const TRADE_PACKAGE_LIMIT = 3;
+      function tradePlayerValue(p) {
+        const ageAdj = 1 + Math.max(-8, Math.min(8, 28 - (Number(p.age) || 28))) * 0.012;
+        return (2 + Math.pow(Math.max(0, playerOVR(p) - 52), 1.35)) * ageAdj;
+      }
+      function tradePackageValue(players) {
+        // 數量折扣：第 2 人價值 ×0.85、第 3 人 ×0.7，避免三名雜魚輕易換走王牌
+        const weights = [1, 0.85, 0.7];
+        return players.map(tradePlayerValue).sort((a, b) => b - a)
+          .reduce((s, v, i) => s + v * (weights[i] || 0.6), 0);
+      }
+      function tradeAccepted(myPlayers, theirPlayers, cash) {
+        const give = tradePackageValue(myPlayers) + (Number(cash) || 0) * 0.12;
+        const get = tradePackageValue(theirPlayers);
+        return give >= get * 0.95;
+      }
       const TRADE_POS_GROUPS = [["ALL", "全部"], ["P", "投手"], ["C", "捕手"], ["IF", "內野"], ["OF", "外野"]];
       function tradePosGroup(p) {
         if (p.isPitcher || p.pos === "P") return "P";
@@ -3539,7 +3706,7 @@
         return list.sort(by);
       }
       function tradeCardHtml(p, side) {
-        const sel = tradeSelOf(side) === p.id;
+        const sel = tradeSelOf(side).includes(p.id);
         const posLabel = p.isPitcher ? (PITCH_ROLE_LABELS[pitchRoleOf(p)] || "投手") : (p.pos || "");
         return `<div class="trade-cell">
           ${pcardHtml(p, { attrs: `data-trade-info="${p.id}"`, sel, posLabel,
@@ -3566,15 +3733,26 @@
           <div class="trade-chips">${TRADE_POS_GROUPS.map(([g, label]) =>
             `<button type="button" class="trade-chip${f.pos === g ? " on" : ""}" data-trade-pos="${side}:${g}">${label}</button>`).join("")}</div>`;
       }
-      function tradeSelPlayer(side) {
-        const id = tradeSelOf(side);
-        if (!id) return null;
-        return tradePoolOf(side === "my" ? "SEAGULLS" : tradePartnerId).find(p => p.id === id) || null;
+      function tradeSelPlayers(side) {
+        const pool = tradePoolOf(side === "my" ? "SEAGULLS" : tradePartnerId);
+        return tradeSelOf(side).map(id => pool.find(p => p.id === id)).filter(Boolean);
       }
       function tradeSummaryHtml() {
-        const mine = tradeSelPlayer("my"), theirs = tradeSelPlayer("their");
-        const line = (label, p, empty) => `<div class="row-between"><span>${label}</span><b>${p ? `${esc(p.name)}（OVR ${playerOVR(p)}・${p.age}歲・年薪${Number(p.salary) || 0}萬）` : empty}</b></div>`;
-        return line("📤 我方送出", mine, "（未選・可純現金）") + line("📥 對方送出", theirs, "（未選）");
+        const mine = tradeSelPlayers("my"), theirs = tradeSelPlayers("their");
+        const block = (label, list, empty) => {
+          if (!list.length) return `<div class="row-between"><span>${label}（0/${TRADE_PACKAGE_LIMIT}）</span><b>${empty}</b></div>`;
+          const totOvr = list.reduce((s, p) => s + playerOVR(p), 0);
+          const totSal = list.reduce((s, p) => s + (Number(p.salary) || 0), 0);
+          return `<div><div class="row-between"><span>${label}（${list.length}/${TRADE_PACKAGE_LIMIT}）</span><b>總OVR ${totOvr}・總年薪 ${totSal}萬</b></div>`
+            + list.map(p => `<div style="font-size:11px;color:#cbd5e1;padding-left:14px;">・${esc(p.name)}（OVR ${playerOVR(p)}・${p.age}歲・年薪${Number(p.salary) || 0}萬）</div>`).join("")
+            + `</div>`;
+        };
+        const cash = Number(tradeCash) || 0;
+        const myVal = Math.round(tradePackageValue(mine) + cash * 0.12);
+        const theirVal = Math.round(tradePackageValue(theirs));
+        return block("📤 我方送出", mine, "（未選・可純現金）")
+          + block("📥 對方送出", theirs, "（未選）")
+          + `<div class="row-between" style="border-top:1px solid #1e293b;padding-top:4px;"><span>包裹價值對照（含現金）</span><b>我方 ${myVal} vs 對方 ${theirVal}</b></div>`;
       }
       function refreshTradeSide(side) {
         const grid = document.getElementById(`trade-grid-${side}`);
@@ -4326,11 +4504,12 @@
       function processWeeklyCycle() {
         processScoutMonth();
         processCheerWeekly();
+        processDevelopmentGrowth();
         const mult = getRevenueMults();
         const baseSp = 95 + state.reputation * 1.4 + state.winStreak * 8;
         const sp = Math.round(baseSp * (1 + (mult.sponsorBonusPct || 0) / 100));
         pushLedger("sponsor", sp, `第${state.week}週贊助商收入`);
-        const pSal = Math.round(state.teams.SEAGULLS.roster.reduce((s, p) => s + (Number(p.salary) || 0), 0) / 36);
+        const pSal = Math.round([...state.teams.SEAGULLS.roster, ...devListOf("SEAGULLS")].reduce((s, p) => s + (Number(p.salary) || 0), 0) / 36);
         const cSal = Math.round((state.teamCheerleaders.SEAGULLS || []).reduce((s, c) => s + (Number(c.salary) || 0), 0) / 36);
         pushLedger("playerSal", pSal, `第${state.week}週球員薪資`);
         pushLedger("cheerSal", cSal, `第${state.week}週啦啦隊薪資`);
@@ -4352,6 +4531,8 @@
           });
           state.pendingTrades = keep;
         }
+        // AI 育成升格排在交易結算之後，避免升格占位導致已接受交易超額取消
+        aiManageDevelopment();
       }
 
       // ==================== v9：球探月結算（每月推進時自動產生上月報告） ====================
@@ -4429,7 +4610,7 @@
         if (p.isPitcher && team.roster.filter(x => x.isPitcher && pitchRoleOf(x) === pitchRoleOf(p)).length < 3) score += 2;
         return score;
       }
-      function applyDraftPick(teamId, p) {
+      function applyDraftPick(teamId, p, opts) {
         const ev = state.draftEvent;
         if (!ev) return false;
         const idx = state.draftPool.findIndex(x => x.id === p.id);
@@ -4437,9 +4618,15 @@
         state.draftPool.splice(idx, 1);
         const team = state.teams[teamId];
         p.team = teamId;
-        p.squad = "FARM";
         p.stats = createEmptyStats();
-        team.roster.push(p);
+        const toDev = !!(opts && opts.toDev) && devListOf(teamId).length < DEV_LIMIT;
+        if (toDev) {
+          p.squad = "DEV";
+          devListOf(teamId).push(p);
+        } else {
+          p.squad = "FARM";
+          team.roster.push(p);
+        }
         if (teamId !== "SEAGULLS" && team.roster.length > 62) {
           // AI 球隊編制保護：釋出最弱二軍球員至自由市場，避免名單無限膨脹
           const farm = team.roster.filter(x => x.squad === "FARM" && !x.isStar && x.id !== p.id)
@@ -4452,7 +4639,7 @@
           }
         }
         const per = ev.order.length || 6;
-        ev.picks.push({ round: Math.floor(ev.picks.length / per) + 1, pickNo: ev.picks.length + 1, teamId, playerId: p.id, name: p.name, pos: p.pos });
+        ev.picks.push({ round: Math.floor(ev.picks.length / per) + 1, pickNo: ev.picks.length + 1, teamId, playerId: p.id, name: p.name, pos: p.pos, dev: toDev });
         if (ev.picks.length >= per * 4 || state.draftPool.length === 0) {
           ev.done = true;
           logNews(`🎓 【選秀會落幕】第 ${state.season} 季新人選秀完成，共 ${ev.picks.length} 名新秀獲指名，未獲指名者續留次年選秀池。`);
@@ -4469,18 +4656,28 @@
         const team = state.teams[teamId];
         const scored = state.draftPool.map(p => ({ p, s: draftAIScore(team, p) })).sort((a, b) => b.s - a.s);
         if (!scored.length) { ev.done = true; return null; }
-        applyDraftPick(teamId, scored[0].p);
+        // AI 育成運用：後段輪次（第 3、4 輪）指名優先入育成培養，正式名單滿額亦入育成
+        const round = Math.floor(ev.picks.length / (ev.order.length || 6)) + 1;
+        const toDev = devListOf(teamId).length < DEV_LIMIT && (round >= 3 || team.roster.length >= 60);
+        applyDraftPick(teamId, scored[0].p, { toDev });
         return ev.picks[ev.picks.length - 1];
       }
-      function draftUserPick(pid) {
+      function draftUserPick(pid, toDev) {
         const ev = state.draftEvent;
         if (!ev || ev.done) return { ok: false, msg: "選秀尚未開始或已結束。" };
         if (draftCurrentTeamId() !== "SEAGULLS") return { ok: false, msg: "還沒輪到你的球團指名。" };
-        if (state.teams.SEAGULLS.roster.length >= 60) return { ok: false, msg: "球團已滿 60 人編制，請先至陣容模組釋出球員再指名。" };
+        const me = state.teams.SEAGULLS;
+        let useDev = !!toDev;
+        if (useDev && devListOf("SEAGULLS").length >= DEV_LIMIT) return { ok: false, msg: `育成培訓名單已滿 ${DEV_LIMIT} 人，請改登錄正式名單或先調整育成名單。` };
+        if (!useDev && me.roster.length >= 60) {
+          // 正式名單滿額自動改登錄育成（有名額時），不再卡死指名
+          if (devListOf("SEAGULLS").length < DEV_LIMIT) useDev = true;
+          else return { ok: false, msg: "正式名單已滿 60 人且育成名單已滿，請先至陣容模組調整名單再指名。" };
+        }
         const p = state.draftPool.find(x => x.id === pid);
         if (!p) return { ok: false, msg: "該球員已被其他球隊選走。" };
-        applyDraftPick("SEAGULLS", p);
-        return { ok: true, player: p };
+        applyDraftPick("SEAGULLS", p, { toDev: useDev });
+        return { ok: true, player: p, toDev: useDev };
       }
       function draftFastForward() {
         const made = [];
@@ -4500,7 +4697,7 @@
           if (state.draftPool.length === 0) { ev.done = true; break; }
           if (draftCurrentTeamId() === "SEAGULLS") {
             const team = state.teams.SEAGULLS;
-            if (team.roster.length >= 60) {
+            if (team.roster.length >= 60 && devListOf("SEAGULLS").length >= DEV_LIMIT) {
               const per = ev.order.length || 6;
               ev.picks.push({ round: Math.floor(ev.picks.length / per) + 1, pickNo: ev.picks.length + 1, teamId: "SEAGULLS", playerId: null, name: "（滿編放棄）", pos: "-" });
               if (ev.picks.length >= per * 4) ev.done = true;
@@ -4508,7 +4705,7 @@
             }
             const scored = state.draftPool.map(p => ({ p, s: draftAIScore(team, p) })).sort((a, b) => b.s - a.s);
             if (!scored.length) { ev.done = true; break; }
-            applyDraftPick("SEAGULLS", scored[0].p);
+            applyDraftPick("SEAGULLS", scored[0].p, { toDev: team.roster.length >= 60 });
           } else if (!draftProcessOnePick()) break;
         }
         ev.done = true;
@@ -4663,6 +4860,7 @@
             }
           });
           tm.roster = alive;
+          devListOf(tm.id).forEach(p => { p.age += 1; });
         });
         logNews(`🌙 【歲月與轉生結算】全聯盟年齡 +1！${ret} 名老將引退並轉生為 ${reb} 名 15～17 歲 U18 青棒新星！`);
       }
@@ -4705,7 +4903,7 @@
 
         Object.values(state.teams).forEach(t => {
           t.wins = 0; t.losses = 0;
-          t.roster.forEach(p => {
+          [...t.roster, ...devListOf(t.id)].forEach(p => {
             ensurePlayerStats(p);
             p.stats = createEmptyStats();
           });
@@ -4722,12 +4920,17 @@
         const outP = (tr.myIds || []).map(id => me.roster.find(p => p.id === id)).filter(Boolean);
         const inP  = (tr.theirIds || []).map(id => them.roster.find(p => p.id === id)).filter(Boolean);
         if (me.roster.length - outP.length + inP.length > 60) {
-          logNews("⚠️ 交易後將超過 60 人編制上限，交易自動取消。");
+          logNews("⚠️ 交易後我方將超過 60 人編制上限，交易自動取消。");
+          return;
+        }
+        if (them.roster.length - inP.length + outP.length > 60) {
+          logNews(`⚠️ 交易後【${them.name}】將超過 60 人編制上限，交易自動取消。`);
           return;
         }
         outP.forEach(p => {
           me.roster = me.roster.filter(x => x.id !== p.id);
           p.team = them.id;
+          p.squad = them.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
           them.roster.push(p);
         });
         inP.forEach(p => {
@@ -4736,6 +4939,7 @@
           p.squad = me.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
           me.roster.push(p);
         });
+        repairLineup(state);
         if (tr.cash > 0) pushLedger("otherRev", -tr.cash, `交易現金支付予【${them.name}】`);
         else if (tr.cash < 0) pushLedger("otherRev", Math.abs(tr.cash), `交易現金收入自【${them.name}】`);
       }
@@ -5613,7 +5817,7 @@
       // ==================== 8. Power Pro Player Detail Card (With Season & Career Stats) ====================
       function findPlayer(pid) {
         for (const t of Object.values(state.teams)) {
-          const p = t.roster.find(x => x.id === pid);
+          const p = t.roster.find(x => x.id === pid) || (t.development || []).find(x => x.id === pid);
           if (p) return p;
         }
         return state.foreignPool100.find(x => x.id === pid)
@@ -6174,6 +6378,7 @@
 
           return `
             ${renderLineupCard()}
+            ${renderDevelopmentCard()}
             ${renderFacilityUpgradeCard("medical", true)}
             ${offseasonPanelHtml}
             <div class="card-box">
@@ -6182,7 +6387,7 @@
                   <button type="button" class="btn-action btn-sm" style="background:${rosterFilter==="FIRST"?"#0284c7":"#1e293b"};" data-rtab="FIRST">一軍 (${firstN}/28)</button>
                   <button type="button" class="btn-action btn-sm" style="background:${rosterFilter==="FARM"?"#0284c7":"#1e293b"};" data-rtab="FARM">二軍 (${farmN}/32)</button>
                 </div>
-                <span style="font-size:11px;color:#fbbf24;font-weight:800;">總編制 ${me.roster.length}/60 · 洋將 ${forN}/4</span>
+                <span style="font-size:11px;color:#fbbf24;font-weight:800;">正式名單 ${me.roster.length}/60 · 育成 ${devListOf("SEAGULLS").length}/${DEV_LIMIT} · 洋將 ${forN}/4</span>
               </div>
               <div style="font-size:10px;color:#94a3b8;">💡 點擊任一球員列或「📊」可查看該季例行賽成績與生涯累計成績。</div>
             </div>
@@ -6206,6 +6411,7 @@
                   <div style="display:flex;gap:4px;flex-shrink:0;">
                     <button type="button" class="btn-action btn-sm" style="background:#1e293b;" data-pcard="${p.id}" title="查看能力與本季/生涯成績">📊</button>
                     <button type="button" class="btn-action btn-sm" data-swap-sq="${p.id}">${p.squad==="FIRST"?"下放":"升一軍"}</button>
+                    <button type="button" class="btn-action btn-sm" style="background:#065f46;color:#d1fae5;" data-to-dev="${p.id}">移入育成</button>
                     <button type="button" class="btn-action btn-sm btn-red" data-rel-pl="${p.id}">釋出</button>
                   </div>
                 </div>
@@ -6218,7 +6424,7 @@
           const isSpring = state.week <= 5;
           const isCampPrime = state.week <= 4;
           const trLv = Math.max(1, Number(state.facilities.training) || 1);
-          const pool = state.teams.SEAGULLS.roster.filter(p => !p.isOB);
+          const pool = [...state.teams.SEAGULLS.roster.filter(p => !p.isOB), ...devListOf("SEAGULLS")];
           const recentLogs = state.newsLogs.filter(n => n.includes("特訓") || n.includes("春訓")).slice(0, 6);
           return `
             ${renderFacilityUpgradeCard("training", true)}
@@ -6232,7 +6438,7 @@
               </div>
               <label style="font-size:11px;color:#94a3b8;font-weight:800;">選擇受訓球員（共 ${pool.length} 人）</label>
               <select class="select-dark" id="sel-train-pl">
-                ${pool.map(p => `<option value="${p.id}">[${p.squad === "FIRST" ? "一軍" : "二軍"}/${p.pos}] ${esc(p.name)}（${p.age}歲・${p.isPitcher ? `速${p.maxSpeed}/控${p.control}` : `打${p.contact}/力${p.power}`}）</option>`).join("")}
+                ${pool.map(p => `<option value="${p.id}">[${p.squad === "DEV" ? "育成" : p.squad === "FIRST" ? "一軍" : "二軍"}/${p.pos}] ${esc(p.name)}（${p.age}歲・${p.isPitcher ? `速${p.maxSpeed}/控${p.control}` : `打${p.contact}/力${p.power}`}）</option>`).join("")}
               </select>
               <label style="font-size:11px;color:#94a3b8;font-weight:800;">選擇特訓課程</label>
               <select class="select-dark" id="sel-train-focus">
@@ -6260,9 +6466,9 @@
 
         if (key === "trade") {
           const open = getWeekStage(state.week).code === "REGULAR" && state.regularGames < 100;
-          // 已選球員若已不在可交易名單（交易成交／名單變動）自動清除
-          if (tradeSelMy && !tradePoolOf("SEAGULLS").some(p => p.id === tradeSelMy)) tradeSelMy = null;
-          if (tradeSelTheir && !tradePoolOf(tradePartnerId).some(p => p.id === tradeSelTheir)) tradeSelTheir = null;
+          // 已選球員若已不在可交易名單（交易成交／名單變動／移入育成）自動清除
+          tradeSelMy = tradeSelMy.filter(id => tradePoolOf("SEAGULLS").some(p => p.id === id));
+          tradeSelTheir = tradeSelTheir.filter(id => tradePoolOf(tradePartnerId).some(p => p.id === id));
           return `
             ${renderFacilityUpgradeCard("gmOffice", true)}
             <div class="card-box">
@@ -6273,7 +6479,7 @@
               <select class="select-dark" id="sel-trade-team">
                 ${TEAMS_CONFIG.filter(t => !t.isUser).map(t => `<option value="${t.id}" ${t.id === tradePartnerId ? "selected" : ""}>交易對象：${esc(t.name)}</option>`).join("")}
               </select>
-              <div style="font-size:10.5px;color:#94a3b8;">點球員圖卡看詳細資訊；按圖卡下方按鈕加入／移出交易包裹（雙方各選一人，可附加現金）。</div>
+              <div style="font-size:10.5px;color:#94a3b8;">點球員圖卡看詳細資訊；按圖卡下方按鈕加入／移出交易包裹（雙方各最多 ${TRADE_PACKAGE_LIMIT} 人，支援多換一／一換多，可附加現金）。育成球員未升格前不可交易。</div>
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#7dd3fc;">📤 我方送出（${esc(state.teams.SEAGULLS.name)}）</div>
@@ -6413,6 +6619,7 @@ const poolRows = state.draftPool.map(p => `
 <div style="display:flex;gap:4px;">
 <button type="button" class="btn-action btn-sm" style="background:#1e293b;" data-pcard="${p.id}">📊</button>
 <button type="button" class="btn-action btn-sm btn-gold" data-draft-pick="${p.id}" ${isUserTurn? "": "disabled"}>指名</button>
+<button type="button" class="btn-action btn-sm" style="background:#065f46;color:#d1fae5;" data-draft-pick-dev="${p.id}" ${isUserTurn && devListOf("SEAGULLS").length < DEV_LIMIT? "": "disabled"}>指名入育成</button>
 </div>
 </div>
 ${scoutStatLineHtml(p)}
@@ -6426,7 +6633,7 @@ draftHtml = `
 </div>
 <div style="font-size:10.5px;color:#94a3b8;">指名順序（戰績墊底先選・逐輪同順序）：${esc(orderNames)}</div>
 ${ev.done? `<div style="font-size:11px;color:#6ee7b7;font-weight:800;">選秀結束！未獲指名的 ${state.draftPool.length} 名球員將續留下一年度選秀池。</div>`
-: isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到指名！在下方完整名單點「指名」（未調查者數據仍是概略值）。</div>`
+: isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到指名！在下方完整名單點「指名」登錄正式名單（${state.teams.SEAGULLS.roster.length}/60），或「指名入育成」放入育成培訓名單（${devListOf("SEAGULLS").length}/${DEV_LIMIT}，不占正式名額；正式滿額時指名自動入育成）。未調查者數據仍是概略值。</div>`
 : `<div style="font-size:11px;color:#cbd5e1;">目前由選擇中…</div>
 <div style="display:flex;gap:6px;">
 <button type="button" class="btn-action btn-green" style="flex:1;" data-draft-next="1">▶ 揭曉下一指名</button>
@@ -6474,7 +6681,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             ${renderFacilityUpgradeCard("gmOffice", true)}
             <div class="card-box">
               <div style="font-weight:900;color:#34d399;">🆓 60 人名單釋出自由球員市場（${state.releasedFA.length} 人）</div>
-              <div style="font-size:10.5px;color:#94a3b8;">各隊皆可自由簽約；若直到次年春訓開始（第 1 週）仍未加入任何球隊，將轉為退役並重新加入選秀池。</div>
+              <div style="font-size:10.5px;color:#94a3b8;">各隊皆可自由簽約；也可「簽入育成」放入育成培訓名單（${devListOf("SEAGULLS").length}/${DEV_LIMIT}，不占 60 人正式名額）。若直到次年春訓開始（第 1 週）仍未加入任何球隊，將轉為退役並重新加入選秀池。</div>
             </div>
             ${state.releasedFA.length === 0 ? `<div class="card-box" style="text-align:center;color:#94a3b8;">目前釋出自由市場尚無球員。</div>` : state.releasedFA.map(p => `
               <div class="card-box" style="padding:8px 10px;">
@@ -6485,6 +6692,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
                   <div style="display:flex;gap:4px;">
                     <button type="button" class="btn-action btn-sm" style="background:#1e293b;" data-pcard="${p.id}">📊</button>
                     <button type="button" class="btn-action btn-sm btn-green" data-sign-fa="${p.id}">簽約</button>
+                    <button type="button" class="btn-action btn-sm" style="background:#065f46;color:#d1fae5;" data-sign-fa-dev="${p.id}">簽入育成</button>
                   </div>
                 </div>
               </div>
@@ -6733,8 +6941,11 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           if (trPick) {
             const v = trPick.getAttribute("data-trade-pick");
             const side = v.slice(0, v.indexOf(":")), pid = v.slice(v.indexOf(":") + 1);
-            if (side === "my") tradeSelMy = tradeSelMy === pid ? null : pid;
-            else tradeSelTheir = tradeSelTheir === pid ? null : pid;
+            const selArr = side === "my" ? tradeSelMy : tradeSelTheir;
+            const sIdx = selArr.indexOf(pid);
+            if (sIdx !== -1) selArr.splice(sIdx, 1);
+            else if (selArr.length >= TRADE_PACKAGE_LIMIT) { showToast(`⚠️ 交易包裹每方最多 ${TRADE_PACKAGE_LIMIT} 人！`); return; }
+            else selArr.push(pid);
             refreshTradeSide(side);
             return;
           }
@@ -6767,6 +6978,47 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
 
           const rtab = e.target.closest("[data-rtab]");
           if (rtab) { rosterFilter = rtab.getAttribute("data-rtab"); renderAll(); return; }
+
+          const toDev = e.target.closest("[data-to-dev]");
+          if (toDev) {
+            const res = moveToDevelopment("SEAGULLS", toDev.getAttribute("data-to-dev"));
+            if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
+            logNews(`🌱 【移入育成】${state.teams.SEAGULLS.name}【${res.player.name}】移入育成培訓名單，釋放正式名額。`);
+            renderAll();
+            showActionResult({
+              icon: "🌱", title: "移入育成名單",
+              body: `【${res.player.name}】已移入育成培訓名單（不占 60 人正式名單，可參加二軍培訓與特訓）。`,
+              details: [["正式名單", `${state.teams.SEAGULLS.roster.length} / 60`], ["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
+            });
+            return;
+          }
+          const devPromote = e.target.closest("[data-dev-promote]");
+          if (devPromote) {
+            const res = promoteFromDevelopment("SEAGULLS", devPromote.getAttribute("data-dev-promote"));
+            if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
+            renderAll();
+            showActionResult({
+              icon: "⬆️", title: "育成升格",
+              body: `【${res.player.name}】已登錄正式名單（${res.player.squad === "FIRST" ? "一軍" : "二軍"}）！`,
+              details: [["正式名單", `${state.teams.SEAGULLS.roster.length} / 60`], ["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
+            });
+            return;
+          }
+          const devRelease = e.target.closest("[data-dev-release]");
+          if (devRelease) {
+            const pid = devRelease.getAttribute("data-dev-release");
+            const p0 = devListOf("SEAGULLS").find(x => x.id === pid);
+            if (p0 && !window.confirm(`確定要釋出育成球員【${p0.name}】嗎？釋出後將進入自由球員市場。`)) return;
+            const res = releaseFromDevelopment("SEAGULLS", pid);
+            if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
+            renderAll();
+            showActionResult({
+              icon: "🌱", title: "育成釋出",
+              body: `【${res.player.name}】已自育成名單釋出。`,
+              details: [["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
+            });
+            return;
+          }
 
           const swapSq = e.target.closest("[data-swap-sq]");
           if (swapSq) {
@@ -6945,26 +7197,35 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               showToast("⚠️ 距離交易大限不足 5 場（1週思考期）！");
               return;
             }
-            const myId = tradeSelPlayer("my") ? tradeSelMy : null;
-            const thId = tradeSelPlayer("their") ? tradeSelTheir : null;
+            const myPlayers = tradeSelPlayers("my");
+            const theirPlayers = tradeSelPlayers("their");
             const cash = Number(document.getElementById("inp-trade-cash")?.value || 0);
-            if (!myId && !thId) { showToast("⚠️ 請至少選擇一名球員！"); return; }
-            const accepted = ((myId ? 65 : 0) + cash * 0.1) >= (thId ? 60 : 0);
+            if (!myPlayers.length && !theirPlayers.length) { showToast("⚠️ 請至少選擇一名球員！"); return; }
+            const meT = state.teams.SEAGULLS, themT = state.teams[tradePartnerId];
+            if (meT.roster.length - myPlayers.length + theirPlayers.length > 60) {
+              showToast(`⚠️ 交易後我方正式名單將達 ${meT.roster.length - myPlayers.length + theirPlayers.length} 人，超過 60 人上限！可先將球員移入育成名單騰位。`);
+              return;
+            }
+            if (themT.roster.length - theirPlayers.length + myPlayers.length > 60) {
+              showToast(`⚠️ 交易後【${themT.name}】正式名單將達 ${themT.roster.length - theirPlayers.length + myPlayers.length} 人，超過 60 人上限！`);
+              return;
+            }
+            const accepted = tradeAccepted(myPlayers, theirPlayers, cash);
             state.pendingTrades.push({
               partnerId: tradePartnerId,
-              myIds: myId ? [myId] : [],
-              theirIds: thId ? [thId] : [],
+              myIds: myPlayers.map(p => p.id),
+              theirIds: theirPlayers.map(p => p.id),
               cash,
               weeksLeft: 1,
               accepted
             });
-            tradeSelMy = null; tradeSelTheir = null; tradeCash = 0;
+            tradeSelMy = []; tradeSelTheir = []; tradeCash = 0;
             renderAll();
             showActionResult({
               icon: "📨",
               title: "交易提案已送出",
               body: `已向【${state.teams[tradePartnerId].name}】提出交易，AI 將於 1 週（5 場）後回覆。`,
-              details: [["附帶現金", `${cash.toLocaleString()} 萬`]]
+              details: [["我方送出", myPlayers.length ? myPlayers.map(p => p.name).join("、") : "（純現金）"], ["對方送出", theirPlayers.length ? theirPlayers.map(p => p.name).join("、") : "（無）"], ["附帶現金", `${cash.toLocaleString()} 萬`]]
             });
             return;
           }
@@ -7022,9 +7283,10 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             return;
           }
 
-          const pickDraft = e.target.closest("[data-draft-pick]");
+          const pickDraft = e.target.closest("[data-draft-pick],[data-draft-pick-dev]");
           if (pickDraft) {
-            const res = draftUserPick(pickDraft.getAttribute("data-draft-pick"));
+            const toDev = pickDraft.hasAttribute("data-draft-pick-dev");
+            const res = draftUserPick(pickDraft.getAttribute(toDev ? "data-draft-pick-dev" : "data-draft-pick"), toDev);
             if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
             const rk = res.player;
             SoundFX.coin();
@@ -7032,31 +7294,46 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             showActionResult({
               icon: "🎓",
               title: "選秀指名成功",
-              body: `指名簽下新秀【${rk.name}】，編入二軍培養！`,
-              details: [["年齡", `${rk.age} 歲`], ["薪資", `${Number(rk.salary).toLocaleString()} 萬`], ["球團人數", `${state.teams.SEAGULLS.roster.length} / 60`]]
+              body: res.toDev ? `指名簽下新秀【${rk.name}】，登錄育成培訓名單培養（不占正式名額）！` : `指名簽下新秀【${rk.name}】，編入二軍培養！`,
+              details: [["年齡", `${rk.age} 歲`], ["薪資", `${Number(rk.salary).toLocaleString()} 萬`], ["正式名單", `${state.teams.SEAGULLS.roster.length} / 60`], ["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
             });
             return;
           }
 
-          const signFa = e.target.closest("[data-sign-fa]");
+          const signFa = e.target.closest("[data-sign-fa],[data-sign-fa-dev]");
           if (signFa) {
-            const faid = signFa.getAttribute("data-sign-fa");
+            const toDev = signFa.hasAttribute("data-sign-fa-dev");
+            const faid = signFa.getAttribute(toDev ? "data-sign-fa-dev" : "data-sign-fa");
             const idx = state.releasedFA.findIndex(p => p.id === faid);
             const me = state.teams.SEAGULLS;
-            if (idx !== -1 && me.roster.length < 60) {
-              const [fa] = state.releasedFA.splice(idx, 1);
-              fa.team = "SEAGULLS";
+            if (idx === -1) return;
+            const fa0 = state.releasedFA[idx];
+            if (fa0.isForeign && [...me.roster, ...devListOf("SEAGULLS")].filter(x => x.isForeign).length >= 4) {
+              showToast("⚠️ 外籍洋將已達 4 人上限！"); return;
+            }
+            if (toDev && devListOf("SEAGULLS").length >= DEV_LIMIT) {
+              showToast(`⚠️ 育成培訓名單已滿 ${DEV_LIMIT} 人！`); return;
+            }
+            if (!toDev && me.roster.length >= 60) {
+              showToast("⚠️ 正式名單已滿 60 人！可改「簽入育成」或先調整名單。"); return;
+            }
+            const [fa] = state.releasedFA.splice(idx, 1);
+            fa.team = "SEAGULLS";
+            if (toDev) {
+              fa.squad = "DEV";
+              devListOf("SEAGULLS").push(fa);
+            } else {
               fa.squad = me.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
               me.roster.push(fa);
-              SoundFX.coin();
-              renderAll();
-              showActionResult({
-                icon: "✍️",
-                title: "簽約成功",
-                body: `成功簽下【${fa.name}】，編入${fa.squad === "FIRST" ? "一軍" : "二軍"}！`,
-                details: [["薪資", `${Number(fa.salary).toLocaleString()} 萬`], ["球團人數", `${me.roster.length} / 60`]]
-              });
             }
+            SoundFX.coin();
+            renderAll();
+            showActionResult({
+              icon: "✍️",
+              title: "簽約成功",
+              body: toDev ? `成功簽下【${fa.name}】，登錄育成培訓名單！` : `成功簽下【${fa.name}】，編入${fa.squad === "FIRST" ? "一軍" : "二軍"}！`,
+              details: [["薪資", `${Number(fa.salary).toLocaleString()} 萬`], ["正式名單", `${me.roster.length} / 60`], ["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
+            });
             return;
           }
 
@@ -7229,7 +7506,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       document.addEventListener("change", (e) => {
         if (e.target && e.target.id === "sel-trade-team") {
           tradePartnerId = e.target.value;
-          tradeSelTheir = null;
+          tradeSelTheir = [];
           tradeFilterTheir = { pos: "ALL", sort: tradeFilterTheir.sort, q: "" };
           renderAll();
           return;
@@ -7252,7 +7529,11 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           if (grid) grid.innerHTML = tradeGridHtml(side);
           return;
         }
-        if (e.target.id === "inp-trade-cash") tradeCash = Number(e.target.value || 0);
+        if (e.target.id === "inp-trade-cash") {
+          tradeCash = Number(e.target.value || 0);
+          const sum = document.getElementById("trade-summary");
+          if (sum) sum.innerHTML = tradeSummaryHtml();
+        }
       });
 
       // ==================== v10：比賽實況（逐打席事件引擎） ====================
