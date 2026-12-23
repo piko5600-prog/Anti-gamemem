@@ -1140,6 +1140,7 @@
       background: #2f9e44; margin-bottom: 6px;
     }
     .live-field svg.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .live-field img.bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
     .live-fig {
       position: absolute; width: 30px; height: 38px; margin-left: -15px; margin-top: -34px;
       transition: left 0.45s ease, top 0.45s ease; pointer-events: none; z-index: 3;
@@ -1419,6 +1420,7 @@
             <rect x="168" y="326" width="26" height="9" rx="2" fill="#f8fafc" opacity="0.85"/>
             <rect x="206" y="326" width="26" height="9" rx="2" fill="#f8fafc" opacity="0.85"/>
           </svg>
+          <img class="bgimg" id="live-field-img" alt="" hidden>
           <div id="live-figures"></div>
           <div class="live-ball" id="live-ball" style="left:50%;top:67%;"></div>
           <div class="live-callout" id="live-callout"></div>
@@ -1447,13 +1449,20 @@
 
       // ==================== 1. League Constants & Helpers ====================
       const TEAMS_CONFIG = [
-        { id: "SEAGULLS",  name: "港都海鷗", short: "海鷗", isUser: true },
-        { id: "LIONS",     name: "帝國獅",   short: "帝國", isUser: false },
-        { id: "KNIGHTS",   name: "皇家騎士", short: "騎士", isUser: false },
-        { id: "TIGERS",    name: "烈焰猛虎", short: "猛虎", isUser: false },
-        { id: "FALCONS",   name: "疾風獵鷹", short: "獵鷹", isUser: false },
-        { id: "ELEPHANTS", name: "鋼鐵巨象", short: "巨象", isUser: false }
+        { id: "SEAGULLS",  name: "港都海鷗", short: "海鷗", isUser: true,  color: "#2563eb" },
+        { id: "LIONS",     name: "帝國獅",   short: "帝國", isUser: false, color: "#dc2626" },
+        { id: "KNIGHTS",   name: "皇家騎士", short: "騎士", isUser: false, color: "#7c3aed" },
+        { id: "TIGERS",    name: "烈焰猛虎", short: "猛虎", isUser: false, color: "#ea580c" },
+        { id: "FALCONS",   name: "疾風獵鷹", short: "獵鷹", isUser: false, color: "#0d9488" },
+        { id: "ELEPHANTS", name: "鋼鐵巨象", short: "巨象", isUser: false, color: "#ec4899" }
       ];
+      // v21: 六隊隊色（比賽公仔／球員卡一致；舊存檔球隊無 color 時以 id 對照）
+      const TEAM_COLORS = { SEAGULLS: "#2563eb", LIONS: "#dc2626", KNIGHTS: "#7c3aed", TIGERS: "#ea580c", FALCONS: "#0d9488", ELEPHANTS: "#ec4899" };
+      function teamColorOf(teamOrId) {
+        if (!teamOrId) return "#2563eb";
+        if (typeof teamOrId === "string") return TEAM_COLORS[teamOrId] || "#2563eb";
+        return teamOrId.color || TEAM_COLORS[teamOrId.id] || "#2563eb";
+      }
 
       const POOL_LABELS = {
         FOREIGN_POOL: "外籍洋將市場",
@@ -3514,7 +3523,7 @@
         const hash = pcHash(p.id);
         const skin = LIVE_SKIN_TONES[hash % LIVE_SKIN_TONES.length];
         const jerseyNo = (hash % 99) + 1;
-        const teamColor = "#2563eb";
+        const teamColor = teamColorOf(p.team);
         const posTxt = opts.posLabel || (p.isPitcher ? pitchRoleOf(p) : (p.pos || ""));
         const statsTxt = p.isPitcher
           ? `速${p.maxSpeed || "-"} 控${p.control || "-"} 體${p.stamina || "-"}`
@@ -5514,6 +5523,18 @@
           sc.onload = () => {
             try {
               const url = window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.town;
+              const fieldUrl = window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.field;
+              if (fieldUrl) {
+                const fimg = new Image();
+                fimg.onload = () => {
+                  fieldArtReady = true;
+                  const el = document.getElementById("live-field-img");
+                  if (el) { el.src = fieldUrl; el.hidden = false; }
+                  if (liveCtx) syncLiveField(liveCtx, true);
+                };
+                fimg.onerror = () => {};
+                fimg.src = fieldUrl;
+              }
               if (!url) return;
               const img = new Image();
               img.onload = () => {
@@ -6125,7 +6146,7 @@
               <div class="pi-main">
                 <div class="pi-left">
                   <div class="pi-star">${starHtml}</div>
-                  <div class="pi-portrait"><span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:#2563eb;"></i></span><span class="pc-body" style="background:#2563eb;">${jerseyNo}</span></span></div>
+                  <div class="pi-portrait"><span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:${teamColorOf(p.team)};"></i></span><span class="pc-body" style="background:${teamColorOf(p.team)};">${jerseyNo}</span></span></div>
                   ${leftBottomHtml}
                 </div>
                 <div class="pi-mid">${midHtml}</div>
@@ -7619,6 +7640,22 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         LF: [23.8, 29.6], CF: [50, 22], RF: [76.2, 29.6],
         BAT: [45.8, 89], BASE1: [64.5, 68.2], BASE2: [54, 50.7], BASE3: [35.5, 68.2]
       };
+      // v21: AI 球場底圖座標（依底圖壘包實際位置校準）；底圖未到齊時用上方 SVG 座標
+      let fieldArtReady = false;
+      const LIVE_POS_ART = {
+        P: [50, 65], C: [50, 94], "1B": [81, 67.5], "2B": [56.5, 54], "3B": [19, 67.5], SS: [43.5, 54],
+        LF: [21, 39], CF: [50, 36.5], RF: [79, 39],
+        BAT: [45.3, 89.3], BASE1: [85, 64.6], BASE2: [50, 50.6], BASE3: [15.2, 64.6]
+      };
+      const LIVE_INFIELD_ZONES_ART = [
+        { pos: "SS", x: 40, y: 52 }, { pos: "2B", x: 60, y: 52 }, { pos: "3B", x: 25, y: 63 },
+        { pos: "1B", x: 75, y: 63 }, { pos: "P", x: 50, y: 62 }
+      ];
+      const LIVE_OUTFIELD_ZONES_ART = [
+        { pos: "LF", x: 12, y: 45 }, { pos: "LF", x: 28, y: 37 }, { pos: "CF", x: 50, y: 33 },
+        { pos: "RF", x: 72, y: 37 }, { pos: "RF", x: 88, y: 45 }
+      ];
+      function livePosMap() { return fieldArtReady ? LIVE_POS_ART : LIVE_POS; }
       const LIVE_INFIELD_ZONES = [
         { pos: "SS", x: 40, y: 55 }, { pos: "2B", x: 60, y: 55 }, { pos: "3B", x: 30, y: 66 },
         { pos: "1B", x: 70, y: 66 }, { pos: "P", x: 50, y: 64 }
@@ -7816,13 +7853,15 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         return { type: "FO", batter };
       }
       function livePickZone(type) {
-        if (type === "GO" || type === "DP") return LIVE_INFIELD_ZONES[randInt(0, LIVE_INFIELD_ZONES.length - 1)];
-        if (type === "FO" || type === "SF" || type === "2B" || type === "3B" || type === "HR") return LIVE_OUTFIELD_ZONES[randInt(0, LIVE_OUTFIELD_ZONES.length - 1)];
+        const INF = fieldArtReady ? LIVE_INFIELD_ZONES_ART : LIVE_INFIELD_ZONES;
+        const OUT = fieldArtReady ? LIVE_OUTFIELD_ZONES_ART : LIVE_OUTFIELD_ZONES;
+        if (type === "GO" || type === "DP") return INF[randInt(0, INF.length - 1)];
+        if (type === "FO" || type === "SF" || type === "2B" || type === "3B" || type === "HR") return OUT[randInt(0, OUT.length - 1)];
         if (type === "1B") {
-          const all = LIVE_INFIELD_ZONES.concat(LIVE_OUTFIELD_ZONES);
+          const all = INF.concat(OUT);
           return all[randInt(0, all.length - 1)];
         }
-        if (type === "E") return LIVE_INFIELD_ZONES[randInt(0, LIVE_INFIELD_ZONES.length - 1)];
+        if (type === "E") return INF[randInt(0, INF.length - 1)];
         return { pos: "C", x: 50, y: 90 };
       }
       async function liveTrySteal(ctx, batKey, defKey) {
@@ -7877,12 +7916,12 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const anim = liveAnimOn() && !ctx.ff;
         const zone = livePickZone(pa.type);
         if (anim) {
-          setLiveBall(50, 67, 0);
+          setLiveBall(50, livePosMap().P[1], 0);
           await liveDelay(210);
-          setLiveBall(50, 88, 170);
+          setLiveBall(50, livePosMap().BAT[1] - 1, 170);
           await liveDelay(200);
           if (["1B", "2B", "3B", "HR", "GO", "DP", "FO", "SF", "E"].includes(pa.type)) {
-            setLiveBall(zone.x, pa.type === "HR" ? 7 : zone.y, pa.type === "HR" ? 620 : 330);
+            setLiveBall(zone.x, pa.type === "HR" ? (fieldArtReady ? 24 : 7) : zone.y, pa.type === "HR" ? 620 : 330);
             moveLiveFielderTo(ctx, zone);
             await liveDelay(pa.type === "HR" ? 640 : 350);
           }
@@ -8226,7 +8265,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         ball.style.top = `${y}%`;
       }
       function liveFigColor(team, isHomeSide) {
-        return team.color || (isHomeSide ? "#2563eb" : "#dc2626");
+        return teamColorOf(team);
       }
       function makeLiveFig(p, color, tag) {
         const el = document.createElement("div");
@@ -8248,15 +8287,16 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const defColor = liveFigColor(def.team, defKey === "home");
         const batColor = liveFigColor(bat.team, batKey === "home");
         const wanted = new Map();
+        const POS = livePosMap();
         def.order.forEach(slot => {
-          const pos = LIVE_POS[slot.pos];
+          const pos = POS[slot.pos];
           if (pos) wanted.set(slot.p.id, { x: pos[0], y: pos[1], tag: slot.pos, p: slot.p, color: defColor, fielder: true });
         });
         const pitcher = def.plan.byId.get(def.curPitcherId);
-        if (pitcher) wanted.set(pitcher.id, { x: LIVE_POS.P[0], y: LIVE_POS.P[1], tag: "P", p: pitcher, color: defColor, fielder: false });
+        if (pitcher) wanted.set(pitcher.id, { x: POS.P[0], y: POS.P[1], tag: "P", p: pitcher, color: defColor, fielder: false });
         const batter = bat.order[ctx.batterIdx[batKey] % 9].p;
-        wanted.set(batter.id, { x: LIVE_POS.BAT[0], y: LIVE_POS.BAT[1], tag: "打者", p: batter, color: batColor, fielder: false });
-        const basePos = [LIVE_POS.BASE1, LIVE_POS.BASE2, LIVE_POS.BASE3];
+        wanted.set(batter.id, { x: POS.BAT[0], y: POS.BAT[1], tag: "打者", p: batter, color: batColor, fielder: false });
+        const basePos = [POS.BASE1, POS.BASE2, POS.BASE3];
         ctx.bases.forEach((r, i) => {
           if (r) wanted.set(r.pid, { x: basePos[i][0], y: basePos[i][1], tag: r.name, p: null, color: batColor, fielder: false });
         });
