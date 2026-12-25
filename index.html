@@ -1137,8 +1137,16 @@
     .live-field {
       position: relative; width: 100%; aspect-ratio: 400 / 355;
       border-radius: 12px; overflow: hidden; border: 1px solid #14532d;
-      background: #2f9e44; margin-bottom: 6px;
+      background: linear-gradient(180deg, #0b1c30 0%, #14532d 42%, #2f9e44 100%);
+      margin-bottom: 6px; perspective: 820px;
     }
+    /* v23: 球場 30 度斜視角平面；公仔反向旋轉保持直立不變形 */
+    .live-plane {
+      position: absolute; inset: 0; transform-style: preserve-3d;
+      transform: rotateX(30deg) scale(1.22); transform-origin: 50% 95%;
+    }
+    .live-plane .live-fig { transform: rotateX(-30deg); transform-origin: 50% 100%; }
+    #live-figures { position: absolute; inset: 0; transform-style: preserve-3d; }
     .live-field svg.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
     .live-field img.bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
     .live-fig {
@@ -1166,7 +1174,7 @@
     }
     .live-fig.runner { z-index: 4; }
     .live-fig.bat-anim { animation: liveSwing 0.32s ease; }
-    @keyframes liveSwing { 0% { transform: rotate(0deg); } 40% { transform: rotate(-16deg); } 100% { transform: rotate(7deg); } }
+    @keyframes liveSwing { 0% { transform: rotateX(-30deg) rotate(0deg); } 40% { transform: rotateX(-30deg) rotate(-16deg); } 100% { transform: rotateX(-30deg) rotate(7deg); } }
     .live-ball {
       position: absolute; width: 9px; height: 9px; margin-left: -4.5px; margin-top: -4.5px;
       border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,0.55), inset -1px -1px 2px #f87171;
@@ -1386,6 +1394,7 @@
         </div>
         <div class="live-scorebar" id="live-scorebar"></div>
         <div class="live-field" id="live-field">
+          <div class="live-plane">
           <svg class="bg" viewBox="0 0 400 355" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             <defs>
               <linearGradient id="lvGrass" x1="0" y1="0" x2="0" y2="1">
@@ -1424,6 +1433,7 @@
           <img class="bgimg" id="live-field-img" alt="" hidden>
           <div id="live-figures"></div>
           <div class="live-ball" id="live-ball" style="left:50%;top:67%;"></div>
+          </div>
           <div class="live-callout" id="live-callout"></div>
         </div>
         <div class="live-pbp" id="live-pbp"></div>
