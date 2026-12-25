@@ -1142,7 +1142,7 @@
     .live-field svg.bg { position: absolute; inset: 0; width: 100%; height: 100%; }
     .live-field img.bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
     .live-fig {
-      position: absolute; width: 30px; height: 38px; margin-left: -15px; margin-top: -34px;
+      position: absolute; width: 36px; height: 48px; margin-left: -18px; margin-top: -44px;
       transition: left 0.45s ease, top 0.45s ease; pointer-events: none; z-index: 3;
     }
     .live-fig .fig { position: absolute; inset: 0; display: block; }
@@ -1158,8 +1158,9 @@
       position: absolute; left: 50%; top: 13px; width: 18px; height: 17px; margin-left: -9px;
       border-radius: 7px 7px 4px 4px; display: block; box-shadow: inset -3px -3px 5px rgba(0,0,0,0.22), inset 2px 2px 3px rgba(255,255,255,0.25);
     }
+    .live-fig .fig svg { width: 36px; height: 42px; display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.45)); }
     .live-fig .fig-label {
-      position: absolute; left: 50%; transform: translateX(-50%); top: 31px;
+      position: absolute; left: 50%; transform: translateX(-50%); top: 41px;
       font-size: 8.5px; font-weight: 900; color: #fff; background: rgba(2, 12, 24, 0.72);
       border-radius: 4px; padding: 0 3px; white-space: nowrap; line-height: 1.35;
     }
@@ -8264,17 +8265,52 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         ball.style.left = `${x}%`;
         ball.style.top = `${y}%`;
       }
-      function liveFigColor(team, isHomeSide) {
-        return teamColorOf(team);
+      // v22: 比賽球員小公仔（參考圖 Q 版全身棒球員）；六隊隊色各異，
+      // 主場深色上衣（隊色深色版）、客場白色上衣（隊色帽子＋條紋）
+      function liveShade(hex, f) {
+        const n = parseInt(hex.slice(1), 16);
+        const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+        const g = Math.min(255, Math.round(((n >> 8) & 255) * f));
+        const b = Math.min(255, Math.round((n & 255) * f));
+        return `rgb(${r},${g},${b})`;
       }
-      function makeLiveFig(p, color, tag) {
+      function liveKit(team, isHomeSide) {
+        const c = teamColorOf(team);
+        return isHomeSide
+          ? { key: team.id + "-home", cap: liveShade(c, 0.72), jersey: liveShade(c, 0.82), trim: "#ffffff", pants: "#f8fafc", stripe: liveShade(c, 0.6) }
+          : { key: team.id + "-away", cap: c, jersey: "#ffffff", trim: c, pants: "#e2e8f0", stripe: c };
+      }
+      function liveDollSvg(kit, tone, role) {
+        const glove = role !== "field" ? "" :
+          `<ellipse cx="7" cy="27" rx="4.6" ry="5.4" fill="#92400e" stroke="#78350f" stroke-width="1"/><ellipse cx="7" cy="26" rx="2.6" ry="3.2" fill="#b45309"/>`;
+        const bat = role === "bat" ?
+          `<rect x="27" y="2" width="3.4" height="17" rx="1.7" fill="#d6a35c" stroke="#92400e" stroke-width="0.7" transform="rotate(28 29 10)"/>` : "";
+        const helmet = (role === "bat" || role === "run") ?
+          `<path d="M10 13 a8 8 0 0 1 16 0 l0 2.4 -16 0 z" fill="${kit.cap}"/><rect x="8.6" y="14.6" width="18.8" height="2.4" rx="1.2" fill="${kit.cap}"/>` :
+          `<path d="M10.4 12.6 a7.6 7.6 0 0 1 15.2 0 z" fill="${kit.cap}"/><ellipse cx="18" cy="13" rx="8.2" ry="1.9" fill="${kit.cap}"/><circle cx="18" cy="5.6" r="1.7" fill="${kit.trim}"/>`;
+        return `<svg viewBox="0 0 36 42" aria-hidden="true">${bat}
+          <rect x="12.6" y="31" width="4.4" height="7.6" rx="1.6" fill="${kit.pants}"/><rect x="19" y="31" width="4.4" height="7.6" rx="1.6" fill="${kit.pants}"/>
+          <ellipse cx="14.4" cy="39.6" rx="3.4" ry="1.8" fill="#1f2937"/><ellipse cx="21.6" cy="39.6" rx="3.4" ry="1.8" fill="#1f2937"/>
+          <rect x="6.4" y="20" width="4.6" height="9" rx="2.2" fill="${kit.jersey}" transform="rotate(14 8.7 22)"/>
+          <rect x="25" y="20" width="4.6" height="9" rx="2.2" fill="${kit.jersey}" transform="rotate(-14 27.3 22)"/>
+          <path d="M10.6 18.6 q7.4 -2.6 14.8 0 l1.2 13.4 q-8.6 2 -17.2 0 z" fill="${kit.jersey}" stroke="rgba(15,23,42,0.35)" stroke-width="0.8"/>
+          <rect x="17.2" y="18" width="1.6" height="13.6" fill="${kit.trim}"/>
+          <rect x="10" y="30.6" width="16" height="2.2" fill="${kit.stripe}"/>
+          <circle cx="8.2" cy="29.4" r="2.5" fill="${tone}"/><circle cx="27.8" cy="29.4" r="2.5" fill="${tone}"/>
+          ${glove}
+          <circle cx="18" cy="12.4" r="7.4" fill="${tone}"/>
+          <circle cx="15.2" cy="14.6" r="1.05" fill="#1f2937"/><circle cx="20.8" cy="14.6" r="1.05" fill="#1f2937"/>
+          <path d="M15.6 17.2 q2.4 1.7 4.8 0" stroke="#9a3412" stroke-width="1" fill="none" stroke-linecap="round"/>
+          ${helmet}</svg>`;
+      }
+      function makeLiveFig(p, kit, tag, role) {
         const el = document.createElement("div");
         el.className = "live-fig";
         let hv = 0;
         const idStr = String(p.id || "");
         for (let i = 0; i < idStr.length; i++) hv = (hv * 31 + idStr.charCodeAt(i)) | 0;
         const tone = LIVE_SKIN_TONES[Math.abs(hv) % LIVE_SKIN_TONES.length];
-        el.innerHTML = `<span class="fig"><span class="fig-head" style="background:${tone};"><i style="background:${color};"></i></span><span class="fig-body" style="background:${color};"></span></span><span class="fig-label">${esc(tag)}</span>`;
+        el.innerHTML = `<span class="fig">${liveDollSvg(kit, tone, role)}</span><span class="fig-label">${esc(tag)}</span>`;
         return el;
       }
       function syncLiveField(ctx, restoreFielders) {
@@ -8284,21 +8320,21 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const defKey = batKey === "home" ? "away" : "home";
         const bat = ctx.sides[batKey];
         const def = ctx.sides[defKey];
-        const defColor = liveFigColor(def.team, defKey === "home");
-        const batColor = liveFigColor(bat.team, batKey === "home");
+        const defKit = liveKit(def.team, defKey === "home");
+        const batKit = liveKit(bat.team, batKey === "home");
         const wanted = new Map();
         const POS = livePosMap();
         def.order.forEach(slot => {
           const pos = POS[slot.pos];
-          if (pos) wanted.set(slot.p.id, { x: pos[0], y: pos[1], tag: slot.pos, p: slot.p, color: defColor, fielder: true });
+          if (pos) wanted.set(slot.p.id, { x: pos[0], y: pos[1], tag: slot.pos, p: slot.p, kit: defKit, role: "field", fielder: true });
         });
         const pitcher = def.plan.byId.get(def.curPitcherId);
-        if (pitcher) wanted.set(pitcher.id, { x: POS.P[0], y: POS.P[1], tag: "P", p: pitcher, color: defColor, fielder: false });
+        if (pitcher) wanted.set(pitcher.id, { x: POS.P[0], y: POS.P[1], tag: "P", p: pitcher, kit: defKit, role: "field", fielder: false });
         const batter = bat.order[ctx.batterIdx[batKey] % 9].p;
-        wanted.set(batter.id, { x: POS.BAT[0], y: POS.BAT[1], tag: "打者", p: batter, color: batColor, fielder: false });
+        wanted.set(batter.id, { x: POS.BAT[0], y: POS.BAT[1], tag: "打者", p: batter, kit: batKit, role: "bat", fielder: false });
         const basePos = [POS.BASE1, POS.BASE2, POS.BASE3];
         ctx.bases.forEach((r, i) => {
-          if (r) wanted.set(r.pid, { x: basePos[i][0], y: basePos[i][1], tag: r.name, p: null, color: batColor, fielder: false });
+          if (r) wanted.set(r.pid, { x: basePos[i][0], y: basePos[i][1], tag: r.name, p: null, kit: batKit, role: "run", fielder: false });
         });
         [...liveEls.keys()].forEach(pid => {
           if (!wanted.has(pid)) {
@@ -8309,9 +8345,9 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         wanted.forEach((w, pid) => {
           let el = liveEls.get(pid);
           if (!el) {
-            el = makeLiveFig(w.p || { id: pid, name: w.tag }, w.color, w.tag);
+            el = makeLiveFig(w.p || { id: pid, name: w.tag }, w.kit, w.tag, w.role);
             el.dataset.tag = w.tag;
-            el.dataset.color = w.color;
+            el.dataset.kit = w.kit.key + "-" + w.role;
             liveEls.set(pid, el);
             box.appendChild(el);
             el.style.left = `${w.x}%`;
@@ -8319,11 +8355,11 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             return;
           }
           // 同一球員換角色（打者→跑者→守備）時，同步更新標籤與配色，避免殘留舊標籤
-          if (el.dataset.tag !== w.tag || el.dataset.color !== w.color) {
-            const fresh = makeLiveFig(w.p || { id: pid, name: w.tag }, w.color, w.tag);
+          if (el.dataset.tag !== w.tag || el.dataset.kit !== w.kit.key + "-" + w.role) {
+            const fresh = makeLiveFig(w.p || { id: pid, name: w.tag }, w.kit, w.tag, w.role);
             el.innerHTML = fresh.innerHTML;
             el.dataset.tag = w.tag;
-            el.dataset.color = w.color;
+            el.dataset.kit = w.kit.key + "-" + w.role;
           }
           if (restoreFielders || !w.fielder) {
             el.style.left = `${w.x}%`;
