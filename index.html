@@ -1838,7 +1838,7 @@
         return {
           g: 0,
           pa: 0, ab: 0, h: 0, hr: 0, rbi: 0, sb: 0,
-          w: 0, l: 0, sv: 0, outs: 0, so: 0, er: 0
+          w: 0, l: 0, sv: 0, hld: 0, outs: 0, so: 0, er: 0
         };
       }
 
@@ -2161,6 +2161,23 @@
         });
       }
 
+      // v50 中職救援/中繼認定：救援＝勝隊最後一任、非勝投、至少1/3局，且符合
+      // (領先≤3且投滿1局)／(追平分在壘上・打擊區・準備區，近似領先≤2)／(有效投完3局) 之一。
+      // 中繼＝非首任/末任、非勝敗救援投手、至少1/3局、遺留跑者未使球隊平手或落後，且符合
+      // (領先≤3且投滿1局)／(連兩轟追平情境，近似領先≤2)／(投完3局保持領先)／(平手登板退場維持平手或領先)。
+      // 快速模擬無逐局比分，登板領先以「終場領先＋登板後失分」近似推算。
+      function saveSituation(entryLead, outs) {
+        return entryLead > 0 && ((entryLead <= 3 && outs >= 3) || entryLead <= 2 || outs >= 9);
+      }
+      function isSaveCredit(o) {
+        return !!(o.won && o.isLast && !o.isWinPitcher && o.outs >= 1 && saveSituation(o.entryLead, o.outs));
+      }
+      function isHoldCredit(o) {
+        if (o.isFirst || o.isLast || o.isDecision || o.outs < 1) return false;
+        if (o.entryLead === 0) return o.exitLead >= 0; // 平手登板維持平手/領先
+        if (o.entryLead < 0 || o.exitLead <= 0) return false; // 遺留跑者使平手或落後不給
+        return (o.entryLead <= 3 && o.outs >= 3) || o.entryLead <= 2 || o.outs >= 9;
+      }
       function formatAvg(h, ab) {
         if (!ab || ab <= 0) return ".000";
         const val = h / ab;
@@ -5259,9 +5276,19 @@
             else { const t = used.slice(1).find(u => u.er > 0) || spRec; t.l = 1; }
           }
           const last = used[used.length - 1];
-          if (won && last.role === "CL" && lead >= 1 && lead <= 3) last.sv = 1;
+          // v50 依中職規定判定救援/中繼（登板領先＝終場領先＋登板後失分近似）
+          used.forEach((u, i) => {
+            const suffixAfter = used.slice(i + 1).reduce((a, x) => a + x.er, 0);
+            u.exitLead = lead + suffixAfter;
+            u.entryLead = u.exitLead + u.er;
+            u.sv = 0; u.hld = 0;
+          });
+          if (isSaveCredit({ won, isLast: true, isWinPitcher: last.w > 0, outs: last.outs, entryLead: last.entryLead })) last.sv = 1;
+          used.forEach((u, i) => {
+            u.hld = isHoldCredit({ isFirst: i === 0, isLast: i === used.length - 1, isDecision: u.w > 0 || u.l > 0 || u.sv > 0, outs: u.outs, entryLead: u.entryLead, exitLead: u.exitLead }) ? 1 : 0;
+          });
           used.forEach(u => {
-            addStatDelta(u.p, { g: 1, outs: u.outs, er: u.er, so: u.so, w: u.w, l: u.l, sv: u.sv });
+            addStatDelta(u.p, { g: 1, outs: u.outs, er: u.er, so: u.so, w: u.w, l: u.l, sv: u.sv, hld: u.hld || 0 });
             perfGrowthPitcher(u.p, u.outs, u.er, u.so, 1);
           });
         }
@@ -5400,6 +5427,7 @@
             }
             if (state.regularGames >= 130) {
               logNews("🏁 【130 場例行賽圓滿落幕】年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！");
+              settleSeasonAwards();
               break;
             }
           }
@@ -5575,6 +5603,7 @@
         state.draftPool.splice(idx, 1);
         const team = state.teams[teamId];
         p.team = teamId;
+        p.rookieCandidate = true; // v50 最佳新人資格（選秀入隊）
         p.stats = createEmptyStats();
         const toDev = !!(opts && opts.toDev) && devListOf(teamId).length < DEV_LIMIT;
         if (toDev) {
@@ -5863,6 +5892,7 @@
           t.wins = 0; t.losses = 0;
           [...t.roster, ...devListOf(t.id)].forEach(p => {
             ensurePlayerStats(p);
+            p.prevSeasonStats = { ...p.stats }; // v50 進步/東山再起比較基準
             p.stats = createEmptyStats();
             // v36：新球季重置二軍數據與本季能力變化基準（訓練指派保留）
             p.farmStats = createEmptyStats();
@@ -6850,10 +6880,10 @@
                 ${recordStatusTag}
               </div>
               <table class="stat-table">
-                <thead><tr><th style="text-align:left;padding-left:6px;">類別</th><th>出賽</th><th>勝-敗</th><th>救援</th><th>局數</th><th>三振</th><th>防禦率</th></tr></thead>
+                <thead><tr><th style="text-align:left;padding-left:6px;">類別</th><th>出賽</th><th>勝-敗</th><th>救援</th><th>中繼</th><th>局數</th><th>三振</th><th>防禦率</th></tr></thead>
                 <tbody>
-                  <tr><td style="text-align:left;padding-left:6px;color:#38bdf8;">第${state.season}季例行賽</td><td>${s.g}</td><td>${s.w}-${s.l}</td><td>${s.sv}</td><td>${formatIp(s.outs)}</td><td>${s.so}</td><td style="color:#fde047;">${formatEra(s.er, s.outs)}</td></tr>
-                  <tr style="background:rgba(251,191,36,0.08);"><td style="text-align:left;padding-left:6px;color:#fbbf24;">生涯累計紀錄</td><td>${c.g}</td><td>${c.w}-${c.l}</td><td>${c.sv}</td><td>${formatIp(c.outs)}</td><td>${c.so}</td><td style="color:#34d399;">${formatEra(c.er, c.outs)}</td></tr>
+                  <tr><td style="text-align:left;padding-left:6px;color:#38bdf8;">第${state.season}季例行賽</td><td>${s.g}</td><td>${s.w}-${s.l}</td><td>${s.sv}</td><td>${s.hld || 0}</td><td>${formatIp(s.outs)}</td><td>${s.so}</td><td style="color:#fde047;">${formatEra(s.er, s.outs)}</td></tr>
+                  <tr style="background:rgba(251,191,36,0.08);"><td style="text-align:left;padding-left:6px;color:#fbbf24;">生涯累計紀錄</td><td>${c.g}</td><td>${c.w}-${c.l}</td><td>${c.sv}</td><td>${c.hld || 0}</td><td>${formatIp(c.outs)}</td><td>${c.so}</td><td style="color:#34d399;">${formatEra(c.er, c.outs)}</td></tr>
                 </tbody>
               </table>
             </div>` : `
@@ -7052,6 +7082,7 @@
               </div>
             </div>
             ${statsTableHtml}
+            ${playerHonorsHtml(p)}
             ${scoutMasked ? "" : (() => {
               const stage = growthStageOf(p);
               const deltas = seasonAbilityDelta(p);
@@ -7191,7 +7222,7 @@
       function qualificationNoteHtml() {
         const me = state.teams.SEAGULLS;
         const g = teamGamesPlayed(me);
-        return `<div style="font-size:10px;color:#94a3b8;line-height:1.5;">📏 基數（中職規定）：打擊率需打席≥球隊場次×3.1、防禦率需局數≥球隊場次×1${g > 0 ? `（目前約 ${g} 場：打席≥${reqPlateAppearances(me)}、局數≥${g}）` : `（全季 130 場：打席≥403、局數≥130）`}；安打／全壘打／打點／盜壘／勝投／三振／救援為累計項目，無基數。</div>`;
+        return `<div style="font-size:10px;color:#94a3b8;line-height:1.5;">📏 基數（中職規定）：打擊率需打席≥球隊場次×3.1、防禦率需局數≥球隊場次×1${g > 0 ? `（目前約 ${g} 場：打席≥${reqPlateAppearances(me)}、局數≥${g}）` : `（全季 130 場：打席≥403、局數≥130）`}；安打／全壘打／打點／盜壘／勝投／三振／救援／中繼為累計項目，無基數。救援成功：勝隊最後一任、非勝投，領先≤3投滿1局／追平危機登板／投完3局；中繼成功：非首末任、非勝敗救援投手，領先≤3投滿1局等情境守住領先（平手登板維持不敗亦計）。</div>`;
       }
 
       function buildLeagueLeadersHtml() {
@@ -7217,6 +7248,7 @@
           .sort((a, b) => (a.p.stats.er / Math.max(1, a.p.stats.outs)) - (b.p.stats.er / Math.max(1, b.p.stats.outs)))[0];
         const soLeader  = [...allPitchers].sort((a, b) => b.p.stats.so - a.p.stats.so)[0];
         const svLeader  = [...allPitchers].sort((a, b) => b.p.stats.sv - a.p.stats.sv)[0];
+        const hldLeader = [...allPitchers].sort((a, b) => (b.p.stats.hld || 0) - (a.p.stats.hld || 0))[0];
 
         const rowItem = (label, item, valTxt, emptyTxt) => {
           if (!item) return `<div class="row-between" style="color:#94a3b8;font-size:11px;"><span><b style="color:#fbbf24;margin-right:5px;">${label}</b>${emptyTxt || "尚無數據"}</span><span></span></div>`;
@@ -7244,11 +7276,161 @@
             ${rowItem("勝投王", winLeader, winLeader ? `${winLeader.p.stats.w}勝${winLeader.p.stats.l}敗 (ERA ${formatEra(winLeader.p.stats.er, winLeader.p.stats.outs)})` : "")}
             ${rowItem("防禦率王", eraLeader, eraLeader ? `ERA ${formatEra(eraLeader.p.stats.er, eraLeader.p.stats.outs)} (${formatIp(eraLeader.p.stats.outs)}局)` : "", allPitchers.length ? "尚無投手達規定局數基數" : "尚無數據")}
             ${rowItem("三振王", soLeader, soLeader ? `${soLeader.p.stats.so}次奪三振` : "")}
-            ${rowItem("救援王", svLeader, svLeader ? `${svLeader.p.stats.sv}次救援` : "")}
+            ${rowItem("救援王", svLeader, svLeader ? `${svLeader.p.stats.sv}次救援成功` : "")}
+            ${rowItem("中繼王", hldLeader, hldLeader ? `${hldLeader.p.stats.hld || 0}次中繼成功` : "")}
           </div>
         `;
       }
 
+
+      // ==================== v50：年度個人獎項（參考中職現行獎項） ====================
+      // 數據獎：打擊/安打/全壘打/打點/盜壘/勝投/防禦率/三振/救援/中繼王（基數沿用 v49）
+      // 票選獎（以綜合價值評分模擬記者投票）：例行賽MVP、最佳九人暨指定打擊、金手套、
+      // 最佳新人（限本土、首年未滿124打席/40局者次年仍有資格）、最佳進步、東山再起、最佳總教練。
+      function awardPool() {
+        const bats = [], pits = [];
+        Object.values(state.teams).forEach(tm => tm.roster.forEach(p => {
+          ensurePlayerStats(p);
+          if (p.isOB) return;
+          (p.isPitcher ? pits : bats).push({ p, tm, teamName: tm.short, isUser: tm.isUser });
+        }));
+        return { bats, pits };
+      }
+      function batterValue(p) {
+        const s = p.stats; if (!s.ab) return 0;
+        const avg = s.h / s.ab;
+        return avg * 420 + s.hr * 6 + s.rbi * 1.6 + s.h * 0.55 + s.sb * 2.2;
+      }
+      function pitcherValue(p) {
+        const s = p.stats; if (!s.outs) return 0;
+        const era = s.er * 27 / s.outs;
+        return s.w * 14 + s.sv * 5 + (s.hld || 0) * 3 + s.so * 0.55 + s.outs * 0.22 + Math.max(0, 4.2 - era) * 38 * Math.min(1, s.outs / 360);
+      }
+      function settleSeasonAwards() {
+        try {
+          if (!state || state.awardsSettledSeason === state.season) return null;
+          if (!Array.isArray(state.awardsHistory)) state.awardsHistory = [];
+          const { bats, pits } = awardPool();
+          const playedB = bats.filter(x => x.p.stats.ab > 0);
+          const playedP = pits.filter(x => x.p.stats.outs > 0);
+          if (!playedB.length || !playedP.length) return null;
+          const top = (arr, fn) => [...arr].sort((a, b) => fn(b) - fn(a))[0] || null;
+          const list = []; // {award, name, team, detail, pid, prize}
+          const add = (award, x, detail, prize) => {
+            if (!x) { list.push({ award, name: "（從缺）", team: "", detail: detail || "無人達資格", pid: null, prize: 0 }); return; }
+            list.push({ award, name: x.p.name, team: x.teamName, detail, pid: x.p.id, prize: prize || 0, isUser: !!x.isUser });
+            if (!Array.isArray(x.p.honors)) x.p.honors = [];
+            x.p.honors.push({ season: state.season, award });
+          };
+          const avgW = top(playedB, x => adjustedAvg(x.p, x.tm));
+          add("打擊王", avgW, `${formatAvg(avgW.p.stats.h, avgW.p.stats.ab)}（${avgW.p.stats.h}安・${playerPA(avgW.p)}打席）`, 60);
+          const hitW = top(playedB, x => x.p.stats.h); add("安打王", hitW, `${hitW.p.stats.h}支安打`, 50);
+          const hrW = top(playedB, x => x.p.stats.hr * 1000 + x.p.stats.rbi); add("全壘打王", hrW, `${hrW.p.stats.hr}轟`, 60);
+          const rbiW = top(playedB, x => x.p.stats.rbi * 1000 + x.p.stats.hr); add("打點王", rbiW, `${rbiW.p.stats.rbi}打點`, 50);
+          const sbW = top(playedB, x => x.p.stats.sb); add("盜壘王", sbW, `${sbW.p.stats.sb}次盜壘`, 40);
+          const winW = top(playedP, x => x.p.stats.w * 1000 - x.p.stats.l); add("勝投王", winW, `${winW.p.stats.w}勝${winW.p.stats.l}敗`, 60);
+          const eraPool = playedP.filter(x => pitcherQualified(x.p, x.tm));
+          const eraW = eraPool.length ? [...eraPool].sort((a, b) => (a.p.stats.er / a.p.stats.outs) - (b.p.stats.er / b.p.stats.outs))[0] : null;
+          add("防禦率王", eraW, eraW ? `ERA ${formatEra(eraW.p.stats.er, eraW.p.stats.outs)}（${formatIp(eraW.p.stats.outs)}局）` : "無人達規定局數基數", 60);
+          const soW = top(playedP, x => x.p.stats.so); add("三振王", soW, `${soW.p.stats.so}次三振`, 50);
+          const svW = top(playedP, x => x.p.stats.sv); add("救援王", svW, `${svW.p.stats.sv}次救援成功`, 50);
+          const hldW = top(playedP, x => x.p.stats.hld || 0); add("中繼王", (hldW && hldW.p.stats.hld > 0) ? hldW : null, hldW ? `${hldW.p.stats.hld || 0}次中繼成功` : "", 40);
+          // MVP：綜合價值＋球隊戰績加成
+          const teamBonus = x => { const g = teamGamesPlayed(x.tm) || 1; return (x.tm.wins / g - 0.5) * 90; };
+          const mvpPool = [...playedB.filter(x => playerPA(x.p) >= 250).map(x => ({ x, v: batterValue(x.p) + teamBonus(x) })),
+                           ...playedP.filter(x => x.p.stats.outs >= 150).map(x => ({ x, v: pitcherValue(x.p) + teamBonus(x) }))];
+          const mvp = mvpPool.sort((a, b) => b.v - a.v)[0];
+          add("🏆 例行賽MVP", mvp ? mvp.x : null, mvp ? (mvp.x.p.isPitcher ? `${mvp.x.p.stats.w}勝・ERA ${formatEra(mvp.x.p.stats.er, mvp.x.p.stats.outs)}・${mvp.x.p.stats.so}K` : `打率${formatAvg(mvp.x.p.stats.h, mvp.x.p.stats.ab)}・${mvp.x.p.stats.hr}轟・${mvp.x.p.stats.rbi}打點`) : "", 150);
+          // 最佳九人暨指定打擊
+          const usedIds = new Set();
+          const bestAt = (posList, minPA) => {
+            const c = playedB.filter(x => posList.includes(x.p.pos) && playerPA(x.p) >= minPA && !usedIds.has(x.p.id));
+            const w = top(c, x => batterValue(x.p)); if (w) usedIds.add(w.p.id); return w;
+          };
+          const POS_LABEL = { C: "捕手", "1B": "一壘手", "2B": "二壘手", "3B": "三壘手", SS: "游擊手" };
+          const bp = top(playedP.filter(x => x.p.stats.outs >= 240), x => pitcherValue(x.p));
+          add("最佳九人・投手", bp, bp ? `${bp.p.stats.w}勝・ERA ${formatEra(bp.p.stats.er, bp.p.stats.outs)}` : "", 40);
+          ["C", "1B", "2B", "3B", "SS"].forEach(pos => {
+            const w = bestAt([pos], 200);
+            add(`最佳九人・${POS_LABEL[pos]}`, w, w ? `打率${formatAvg(w.p.stats.h, w.p.stats.ab)}・${w.p.stats.hr}轟・${w.p.stats.rbi}打點` : "", 40);
+          });
+          for (let i = 0; i < 3; i++) {
+            const w = bestAt(["LF", "CF", "RF"], 200);
+            add("最佳九人・外野手", w, w ? `打率${formatAvg(w.p.stats.h, w.p.stats.ab)}・${w.p.stats.hr}轟・${w.p.stats.rbi}打點` : "", 40);
+          }
+          const dh = top(playedB.filter(x => playerPA(x.p) >= 250 && !usedIds.has(x.p.id)), x => batterValue(x.p));
+          add("最佳指定打擊", dh, dh ? `打率${formatAvg(dh.p.stats.h, dh.p.stats.ab)}・${dh.p.stats.hr}轟・${dh.p.stats.rbi}打點` : "", 40);
+          // 金手套（只看守備：守備/肩力/捕球＋出賽）
+          const gloveScore = x => (Number(x.p.fielding) || 0) * 1.4 + (Number(x.p.arm) || 0) * 0.7 + (x.p.pos === "C" ? (Number(x.p.catching) || 0) : 0) + Math.min(30, x.p.stats.g * 0.25);
+          const gp = top(playedP.filter(x => x.p.stats.g >= 15), x => (Number(x.p.fielding) || 0) * 1.4 + x.p.stats.g * 0.3);
+          add("金手套・投手", gp, gp ? `守備 ${gp.p.fielding}・出賽 ${gp.p.stats.g}` : "", 40);
+          const gUsed = new Set();
+          ["C", "1B", "2B", "3B", "SS"].forEach(pos => {
+            const w = top(playedB.filter(x => x.p.pos === pos && x.p.stats.g >= 50 && !gUsed.has(x.p.id)), gloveScore);
+            if (w) gUsed.add(w.p.id);
+            add(`金手套・${POS_LABEL[pos]}`, w, w ? `守備 ${w.p.fielding}・出賽 ${w.p.stats.g}` : "", 40);
+          });
+          for (let i = 0; i < 3; i++) {
+            const w = top(playedB.filter(x => ["LF", "CF", "RF"].includes(x.p.pos) && x.p.stats.g >= 50 && !gUsed.has(x.p.id)), gloveScore);
+            if (w) gUsed.add(w.p.id);
+            add("金手套・外野手", w, w ? `守備 ${w.p.fielding}・出賽 ${w.p.stats.g}` : "", 40);
+          }
+          // 最佳新人：限本土；選秀入隊或年輕且生涯前期未滿124打席/40局
+          const priorPA = p => Math.max(0, (Number(p.careerStats.pa) || 0) - playerPA(p));
+          const priorOuts = p => Math.max(0, (Number(p.careerStats.outs) || 0) - (Number(p.stats.outs) || 0));
+          const rookiePool = [...playedB.filter(x => playerPA(x.p) >= 200), ...playedP.filter(x => x.p.stats.outs >= 90 || x.p.stats.sv >= 8)]
+            .filter(x => !x.p.isForeign && priorPA(x.p) < 124 && priorOuts(x.p) < 120 && (x.p.rookieCandidate || (Number(x.p.age) || 99) <= 24));
+          const rookie = top(rookiePool, x => x.p.isPitcher ? pitcherValue(x.p) : batterValue(x.p));
+          add("🌱 最佳新人", rookie, rookie ? (rookie.p.isPitcher ? `${rookie.p.stats.w}勝${rookie.p.stats.sv}救・ERA ${formatEra(rookie.p.stats.er, rookie.p.stats.outs)}` : `打率${formatAvg(rookie.p.stats.h, rookie.p.stats.ab)}・${rookie.p.stats.hr}轟`) : "無人達資格", 80);
+          // 最佳進步：與前季比較（無前季以能力成長量）
+          const improveScore = x => {
+            const prev = x.p.prevSeasonStats;
+            if (prev && (prev.g || 0) > 0) {
+              return x.p.isPitcher ? pitcherValue(x.p) - (prev.w * 14 + prev.sv * 7 + prev.so * 0.55 + prev.outs * 0.22)
+                : batterValue(x.p) - ((prev.ab ? prev.h / prev.ab : 0) * 420 + prev.hr * 6 + prev.rbi * 1.6 + prev.h * 0.55);
+            }
+            return seasonAbilityDelta(x.p).reduce((a, d) => a + Math.max(0, d.delta), 0) * 22;
+          };
+          const progPool = [...playedB.filter(x => playerPA(x.p) >= 250), ...playedP.filter(x => x.p.stats.outs >= 150)];
+          const prog = top(progPool, improveScore);
+          add("📈 最佳進步", (prog && improveScore(prog) > 15) ? prog : null, prog ? "本季表現大幅躍進" : "", 60);
+          // 東山再起：30歲以上老將強勢回歸
+          const comebackPool = progPool.filter(x => (Number(x.p.age) || 0) >= 30);
+          const comeback = top(comebackPool, x => improveScore(x) + ((Number(x.p.age) || 30) - 30) * 6);
+          add("🌄 東山再起", (comeback && improveScore(comeback) > 10) ? comeback : null, comeback ? `${comeback.p.age}歲老將強勢回歸` : "無人達資格", 60);
+          // 最佳總教練：戰績最佳球隊總教練
+          const bestTeam = [...Object.values(state.teams)].sort((a, b) => b.wins - a.wins)[0];
+          const mgr = bestTeam ? coachOf(bestTeam.id, "manager") : null;
+          list.push({ award: "🧢 最佳總教練", name: mgr ? mgr.name : "（從缺）", team: bestTeam ? bestTeam.short : "", detail: bestTeam ? `帶隊 ${bestTeam.wins}勝${bestTeam.losses}敗` : "", pid: null, prize: 0, isUser: !!(bestTeam && bestTeam.isUser) });
+          // 結算效果：我方得獎獎金入帳＋聲望
+          const myAwards = list.filter(a => a.isUser && a.pid);
+          const prizeTotal = myAwards.reduce((a, x) => a + (x.prize || 0), 0);
+          if (prizeTotal > 0) pushLedger("otherRev", prizeTotal, `🏆 年度個人獎項獎金（我方 ${myAwards.length} 項）`);
+          if (myAwards.length) state.reputation = clampNum((Number(state.reputation) || 65) + Math.min(5, myAwards.length), 0, 100);
+          state.awardsHistory.unshift({ season: state.season, awards: list });
+          if (state.awardsHistory.length > 20) state.awardsHistory.length = 20;
+          state.awardsSettledSeason = state.season;
+          const mvpTxt = list.find(a => a.award.includes("MVP"));
+          logNews(`🏆 【第${state.season}季年度個人獎項】例行賽MVP【${mvpTxt ? mvpTxt.name : "從缺"}】、最佳九人與金手套等共 ${list.length} 項已頒發${myAwards.length ? `，我方獲 ${myAwards.length} 項、獎金 ${prizeTotal} 萬入帳` : ""}（賽程戰績頁查看完整名單）。`);
+          return list;
+        } catch (err) { console.error("settleSeasonAwards error:", err); return null; }
+      }
+      function buildAwardsHtml() {
+        const hist = Array.isArray(state.awardsHistory) ? state.awardsHistory : [];
+        const cur = hist.find(h => h.season === state.season) || hist[0];
+        if (!cur) return `<div class="card-box" id="awards-card"><span style="font-weight:900;color:#fbbf24;">🏆 年度個人獎項</span><div style="font-size:11px;color:#94a3b8;">參考中職：數據王（打擊/安打/全壘打/打點/盜壘/勝投/防禦率/三振/救援/中繼）、例行賽MVP、最佳九人暨指定打擊、金手套、最佳新人、最佳進步、東山再起、最佳總教練。130場例行賽結束後頒獎，基數沿用排行榜規定。</div></div>`;
+        const row = a => `<div class="row-between" style="background:#0f1d30;padding:5px 8px;border-radius:7px;border:1px solid ${a.isUser ? "#fbbf24" : "#1e293b"};${a.pid ? "cursor:pointer;" : ""}" ${a.pid ? `data-pcard="${a.pid}"` : ""}><span><b style="color:#fbbf24;margin-right:5px;">${esc(a.award)}</b><b>${esc(a.name)}</b> <span style="color:#94a3b8;font-size:10px;">${a.team ? "(" + esc(a.team) + ")" : ""}</span></span><span style="color:#34d399;font-size:11px;text-align:right;">${esc(a.detail || "")}</span></div>`;
+        return `<div class="card-box" id="awards-card" style="border-color:#f59e0b;">
+          <div class="row-between"><span style="font-weight:900;color:#fbbf24;">🏆 第${cur.season}季年度個人獎項</span><span style="font-size:10px;color:#94a3b8;">共 ${cur.awards.length} 項・點球員看詳情</span></div>
+          ${cur.awards.map(row).join("")}
+          ${hist.length > 1 ? `<div style="font-size:10px;color:#94a3b8;">歷屆：第${hist.map(h => h.season).join("、")}季（球員詳情卡可看個人榮譽紀錄）</div>` : ""}
+        </div>`;
+      }
+      function playerHonorsHtml(p) {
+        const honors = Array.isArray(p.honors) ? p.honors : [];
+        if (!honors.length) return "";
+        return `<div class="card-box" style="border-color:rgba(245,158,11,0.6);"><span style="font-weight:900;color:#fbbf24;">🏆 個人榮譽紀錄（${honors.length} 項）</span><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${honors.map(h => `<span style="background:rgba(245,158,11,0.15);border:1px solid #f59e0b;color:#fde68a;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;">第${h.season}季 ${esc(h.award)}</span>`).join("")}</div></div>`;
+      }
 
       // ==================== v48：各隊球員成績查察（單項排序） ====================
       const STAT_COLS = {
@@ -7267,6 +7449,7 @@
           { k: "w", label: "勝", val: p => p.stats.w, fmt: p => p.stats.w },
           { k: "l", label: "敗", val: p => p.stats.l, fmt: p => p.stats.l },
           { k: "sv", label: "救援", val: p => p.stats.sv, fmt: p => p.stats.sv },
+          { k: "hld", label: "中繼", val: p => p.stats.hld || 0, fmt: p => p.stats.hld || 0 },
           { k: "ip", label: "局數", val: p => p.stats.outs, fmt: p => Math.floor(p.stats.outs / 3) + "." + (p.stats.outs % 3) },
           { k: "so", label: "三振", val: p => p.stats.so, fmt: p => p.stats.so },
           { k: "era", label: "防禦率", val: p => p.stats.outs ? p.stats.er * 27 / p.stats.outs : 99, fmt: p => formatEra(p.stats.er, p.stats.outs) }
@@ -7415,6 +7598,8 @@
             </div>
 
             ${buildLeagueLeadersHtml()}
+
+            ${buildAwardsHtml()}
 
             ${buildPlayerStatsBrowseHtml()}
 
@@ -9432,7 +9617,9 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           const wPid = spSt.outs >= 15 ? spId : (seq.find(id => id !== spId) || spId);
           let svPid = null;
           const lastId = seq[seq.length - 1];
-          if (side.plan.roleLabel.get(lastId) === "救援" && margin >= 1 && margin <= 3) svPid = lastId;
+          const lastSt = st(lastId);
+          // v50 中職救援認定：最後一任、非勝投、登板領先(終場領先+其失分)符合情境
+          if (isSaveCredit({ won: true, isLast: true, isWinPitcher: lastId === wPid, outs: lastSt.outs, entryLead: margin + lastSt.er })) svPid = lastId;
           return { wPid, svPid };
         }
         let lPid;
@@ -9469,14 +9656,18 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             addStatDelta(slot.p, { g: 1, pa: s.ab + (s.bb || 0), ab: s.ab, h: s.h, hr: s.hr, rbi: s.rbi, sb: s.sb });
             perfGrowthBatter(slot.p, s.ab, s.h, s.hr, s.rbi, 1);
           });
-          side.pitcherSeq.forEach(pid => {
+          const finalLead = (key === "home" ? ctx.score.home - ctx.score.away : ctx.score.away - ctx.score.home);
+          side.pitcherSeq.forEach((pid, idx) => {
             const p = side.plan.byId.get(pid);
             if (!p) return;
             const s = liveStat(side, p);
             const d = (ctx.decisions && ctx.decisions[key]) || {};
+            const suffixAfter = side.pitcherSeq.slice(idx + 1).reduce((a, id2) => a + (liveStat(side, side.plan.byId.get(id2)).er || 0), 0);
+            const exitLead = finalLead + suffixAfter;
+            const hld = isHoldCredit({ isFirst: idx === 0, isLast: idx === side.pitcherSeq.length - 1, isDecision: d.wPid === pid || d.lPid === pid || d.svPid === pid, outs: s.outs, entryLead: exitLead + s.er, exitLead }) ? 1 : 0;
             addStatDelta(p, {
               g: 1, outs: s.outs, er: s.er, so: s.so,
-              w: d.wPid === pid ? 1 : 0, l: d.lPid === pid ? 1 : 0, sv: d.svPid === pid ? 1 : 0
+              w: d.wPid === pid ? 1 : 0, l: d.lPid === pid ? 1 : 0, sv: d.svPid === pid ? 1 : 0, hld
             });
           });
         });
@@ -9505,7 +9696,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         settleUserGame(userWon, oppTeam.name, isHome);
         if (state.regularGames % 10 === 0 && state.inSeasonTraining.length > 0) finishInSeasonTraining();
         if (state.regularGames === 100) logNews("⏰ 【第 100 場交易大限】例行賽已達第 100 場，本季球員交易正式截止！");
-        if (state.regularGames >= 130) logNews("🏁 【130 場例行賽圓滿落幕】年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！");
+        if (state.regularGames >= 130) { logNews("🏁 【130 場例行賽圓滿落幕】年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！"); settleSeasonAwards(); }
         SoundFX.bat();
         logNews(`⚾ 第${state.season}季例行賽（${state.regularGames}/130場）：實況戰對${oppTeam.name} ${userRuns}:${oppRuns}（${userWon ? "勝" : "負"}）。`);
         if (state.regularGames >= 130 && state.week < 32) {
