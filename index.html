@@ -1197,17 +1197,22 @@
     .live-pbp > div:first-child { color: #f8fafc; font-weight: 800; font-size: 12.5px; }
     .live-pbp .pbp-latest { color: #f8fafc; font-weight: 800; font-size: 12.5px; }
     .live-pbp .pbp-score { color: #fbbf24; font-weight: 900; }
-    .live-cards { display: flex; gap: 6px; margin-bottom: 6px; }
+    /* v26: 左下打者／右下投手白底資訊框（參考圖），疊在球場角落 */
     .live-pcard {
-      flex: 1 1 0; min-width: 0; background: #0b1c30; border: 1px solid #1e293b; border-radius: 10px;
-      padding: 6px 8px; font-size: 10.5px; color: #cbd5e1; line-height: 1.55;
+      position: absolute; bottom: 6px; z-index: 9; width: 43%; max-width: 168px;
+      background: rgba(255,255,255,0.96); border: 1.5px solid #334155; border-radius: 6px;
+      padding: 4px 7px 5px; font-size: 10px; color: #1e293b; line-height: 1.45;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45); pointer-events: none;
     }
-    .live-pcard .pc-tag { display: inline-block; font-size: 9.5px; font-weight: 900; border-radius: 4px; padding: 0 5px; background: #7c2d12; color: #fed7aa; }
-    .live-pcard.pit .pc-tag { background: #1e3a5f; color: #bae6fd; }
-    .live-pcard .pc-name { font-size: 13.5px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #live-batter-card { left: 6px; }
+    #live-pitcher-card { right: 6px; }
+    .live-pcard .pc-tag { display: block; font-size: 9px; font-weight: 900; border-radius: 3px; padding: 0 5px; background: #b91c1c; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-pcard.pit .pc-tag { background: #1d4ed8; }
+    .live-pcard .pc-name { background: transparent; margin-top: 1px; font-size: 13px; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .live-pcard .pc-row { display: flex; justify-content: space-between; gap: 4px; }
-    .live-pcard .pc-row span { white-space: nowrap; flex: none; }
-    .live-pcard .pc-row b { color: #e2e8f0; text-align: right; word-break: break-all; }
+    .live-pcard .pc-row span { white-space: nowrap; flex: none; color: #64748b; font-weight: 700; }
+    .live-pcard .pc-row b { color: #0f172a; text-align: right; white-space: nowrap; }
+    .live-pcard .pc-pitches { font-size: 13px; color: #b91c1c; }
     .live-controls { display: flex; gap: 6px; flex-wrap: wrap; }
     .live-cbtn {
       flex: 1; border: 1px solid #334155; background: #132236; color: #e2e8f0;
@@ -1436,12 +1441,10 @@
           <div class="live-ball" id="live-ball" style="left:50%;top:67%;"></div>
           </div>
           <div class="live-callout" id="live-callout"></div>
-        </div>
-        <div class="live-pbp" id="live-pbp"></div>
-        <div class="live-cards">
           <div class="live-pcard" id="live-batter-card"></div>
           <div class="live-pcard pit" id="live-pitcher-card"></div>
         </div>
+        <div class="live-pbp" id="live-pbp"></div>
         <div class="live-controls" id="live-controls">
           <button type="button" class="live-cbtn" id="btn-live-playpause">⏸ 暫停</button>
           <button type="button" class="live-cbtn" id="btn-live-speed">⏩ 速度 1x</button>
@@ -8441,7 +8444,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           pEl.innerHTML = `
             <span class="pc-tag">⚾ 投手・${esc(def.plan.roleLabel.get(pitcher.id) || "中繼")}・${esc(def.team.short)}</span>
             <div class="pc-name">${esc(pitcher.name)}${pitcher.isForeign ? " 🌎" : ""}</div>
-            <div class="pc-row"><span>今日</span><b>${formatIp(ps.outs)} 局・${ps.pitches} 球・${ps.so} K</b></div>
+            <div class="pc-row"><span>用球數</span><b class="pc-pitches">${ps.pitches} 球</b></div>
+            <div class="pc-row"><span>今日</span><b>${formatIp(ps.outs)} 局・${ps.so} K・B${ctx.count.b} S${ctx.count.s}</b></div>
             <div class="pc-row"><span>失分</span><b>${ps.runs}（自責 ${ps.er}）</b></div>
             <div class="pc-row"><span>球季</span><b>防禦率 ${formatEra(pSeason.er || 0, pSeason.outs || 0)}・${pSeason.w || 0} 勝 ${pSeason.l || 0} 敗${pSeason.sv ? `・${pSeason.sv} 救援` : ""}</b></div>`;
         }
