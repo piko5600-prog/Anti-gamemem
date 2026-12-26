@@ -1263,7 +1263,7 @@
         </div>
       </div>
       <div class="hdr-row">
-        <div class="bgm-status" id="ui-bgm-status">🎶 輪播：「炸裂」⇄「Go Stronger」⇄「The Octangle」</div>
+        <div class="bgm-status" id="ui-bgm-status">🎶 輪播：「Go Stronger」⇄「The Octangle」</div>
         <div class="hdr-btns">
           <button type="button" class="btn-mini btn-dl-top" id="btn-top-download" title="下載完整程式碼">⬇️碼</button>
           <button type="button" class="btn-mini btn-install" id="btn-pwa-install" style="display:none;">📲安裝</button>
@@ -2172,7 +2172,7 @@
         return `本季 ${s.g}出賽 · 打擊率${formatAvg(s.h, s.ab)} · ${s.hr}轟 · ${s.rbi}打點`;
       }
 
-      // ==================== 2. Web Audio SFX & Alternating CheerBGM ("炸裂" ⇄ "Go Stronger" ⇄ "The Octangle") ====================
+      // ==================== 2. Web Audio SFX & Alternating CheerBGM ("Go Stronger" ⇄ "The Octangle") ====================
       const SoundFX = {
         ctx: null,
         muted: false,
@@ -2222,12 +2222,6 @@
       const CheerBGM = {
         tracks: [
           {
-            title: "炸裂",
-            bpm: 152,
-            lead: [587.33, 587.33, 783.99, 880.00, 987.77, 0, 880.00, 783.99, 659.25, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 0],
-            bass: [196.00, 0, 196.00, 293.66, 246.94, 0, 220.00, 196.00, 164.81, 0, 164.81, 246.94, 196.00, 0, 146.83, 196.00]
-          },
-          {
             title: "Go Stronger",
             file: "Go_Stronger.mp3",
             bpm: 140,
@@ -2245,7 +2239,7 @@
           }
         ],
         enabled: true,
-        idx: 1,
+        idx: 0,
         step: 0,
         bars: 0,
         volume: 0.35,
@@ -2253,7 +2247,7 @@
         unlocked: false,
         // 音檔曲：「Go Stronger」播同目錄 Go_Stronger.mp3（原主題曲保留）、
         // 「The Octangle」播 music.js 內嵌音檔；失敗自動 fallback 合成版。
-        // 音檔播完（ended）自動輪播下一首，三曲循環。
+        // 音檔播完（ended）自動輪播下一首，兩曲循環。
         audioEls: {},
         fileStates: {}, // idx -> unknown | ready | failed
         usingFile: false,
@@ -2266,9 +2260,9 @@
             sc.src = "music.js";
             sc.async = true;
             sc.onload = () => { this.updateLabel(); };
-            sc.onerror = () => { this.fileStates[2] = "failed"; };
+            sc.onerror = () => { this.fileStates[1] = "failed"; };
             document.head.appendChild(sc);
-          } catch (_e) { this.fileStates[2] = "failed"; }
+          } catch (_e) { this.fileStates[1] = "failed"; }
         },
         trackSrc(idx) {
           const trk = this.tracks[idx];
@@ -2388,7 +2382,7 @@
           const i = this.step % 16;
           const note = trk.lead[i];
           const bass = trk.bass[i];
-          if (note > 0) SoundFX.tone(note, 0.12, this.idx === 0 ? "sawtooth" : "square", Math.min(0.14, this.volume * 0.25), 0);
+          if (note > 0) SoundFX.tone(note, 0.12, "square", Math.min(0.14, this.volume * 0.25), 0);
           if (bass > 0 && i % 2 === 0) SoundFX.tone(bass, 0.16, "triangle", Math.min(0.14, this.volume * 0.22), 0);
           this.step += 1;
           if (this.step >= 16) {
@@ -2412,7 +2406,7 @@
             if (el) {
               const src = this.usingFile ? "音檔" : "合成";
               el.textContent = !this.enabled
-                ? "⏸️ 應援樂已暫停（炸裂 ⇄ Go Stronger ⇄ The Octangle）"
+                ? "⏸️ 應援樂已暫停（Go Stronger ⇄ The Octangle）"
                 : !this.unlocked
                   ? `🎶 應援曲：「${cur.title}」（點任意處開始播放）`
                   : `🎶「${cur.title}」（${src}）→「${nxt.title}」`;
