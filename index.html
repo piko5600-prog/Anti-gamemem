@@ -3186,6 +3186,15 @@
             merged.releasedFA.unshift(rel);
           }
         });
+        // v53：合約正規化（舊存檔無合約者視為本季到期，休賽季重新談約）
+        Object.values(merged.teams).forEach(t => {
+          if (!t) return;
+          [...(t.roster || []), ...(t.development || [])].forEach(pl => {
+            if (!pl.contract || typeof pl.contract !== "object" || !Number(pl.contract.expiresSeason)) {
+              pl.contract = { years: 1, signedSeason: merged.season, expiresSeason: merged.season };
+            }
+          });
+        });
         repairLineup(merged);
 
         // v15：啦啦隊人氣／事件／訓練欄位正規化（舊存檔保留既有人氣與資金）
@@ -5703,6 +5712,7 @@
         list.splice(idx, 1);
         const p = e.player;
         p.salary = e.agreedSalary;
+        p.contract = { years: 1, signedSeason: state.season, expiresSeason: state.season + 1 }; // v53 新秀首年合約
         p.team = "SEAGULLS";
         if (toDev) { p.squad = "DEV"; devListOf("SEAGULLS").push(p); }
         else { p.squad = "FARM"; me.roster.push(p); }
@@ -5737,6 +5747,7 @@
           }
           const p = e.player;
           p.salary = Math.max(60, Math.round(e.askSalary * ratio / 5) * 5);
+          p.contract = { years: 1, signedSeason: state.season, expiresSeason: state.season + 1 };
           p.team = e.teamId;
           const toDev = devListOf(e.teamId).length < DEV_LIMIT && (e.round >= 3 || team.roster.length >= 60);
           if (toDev) { p.squad = "DEV"; devListOf(e.teamId).push(p); }
@@ -5839,7 +5850,8 @@
           }
           runWeek37AgeAndReincarnation();
           ensureOffseasonNegotiationCycle();
-          logNews("📝 【休賽季續約談判開啟】第 37 週起可針對陣中球員進行「加碼續約」、「降薪協商」或「放行 FA」！");
+          processAIContracts(); // v53 AI 隊伍自動談複數年約
+          logNews("📝 【休賽季合約談判開啟】第 37 週起可與現有球員重新談合約（可簽 1–5 年複數年約，年薪依成績／能力／年齡評估）；簽約期限至春訓前一週（第 52 週結束），未完成簽約自動轉自由球員！");
         } else if (state.week === 43) {
           refreshForeignMarket();
           runAICheerOffseasonShuffle();
@@ -6133,6 +6145,7 @@
       }
 
       function startNextSeason() {
+        expireUnsignedContracts(); // v53 春訓前一週截止，未簽約自動FA
         state.season += 1;
         state.week = 1;
         state.regularGames = 0;
@@ -6147,8 +6160,10 @@
         cheerSys.losingStreak = 0;
         cheerSys.training = { season: state.season, week: 1, slotsUsed: 0, fullUsed: false, individualIds: [] };
 
-        const retiredFA = state.releasedFA.length;
-        state.releasedFA.forEach(p => {
+        const keepFA = state.releasedFA.filter(p => p.contractExpiredFA);
+        keepFA.forEach(p => { delete p.contractExpiredFA; });
+        const retiredFA = state.releasedFA.length - keepFA.length;
+        state.releasedFA.filter(p => !keepFA.includes(p)).forEach(p => {
           p.team = "DRAFT_POOL";
           p.tier = "DRAFT";
           p.rejoinedFromRelease = true;
@@ -6160,7 +6175,7 @@
           if (!p.school) p.school = pick(SCOUT_SCHOOLS);
           state.draftPool.unshift(p);
         });
-        state.releasedFA = [];
+        state.releasedFA = keepFA; // v53 合約到期FA留在自由市場
 
         Object.values(state.teams).forEach(t => {
           t.wins = 0; t.losses = 0;
@@ -6411,6 +6426,105 @@
         }
       }
 
+
+      // ==================== v53：合約制度（複數年約） ====================
+      // 球季結束（第37週）起重新談約，可簽 1–5 年複數年約；年薪依表現綜合評估
+      // （成績／能力／年齡，evaluatePlayerRenewal）；簽約期限至春訓前一週
+      // （第52週結束），屆時未完成簽約自動轉自由球員進自由市場。AI 同理。
+      function contractOf(p) {
+        if (!p.contract || typeof p.contract !== "object" || !Number(p.contract.expiresSeason)) {
+          p.contract = { years: 1, signedSeason: state.season, expiresSeason: state.season };
+        }
+        return p.contract;
+      }
+      function contractExpiring(p) { return contractOf(p).expiresSeason <= state.season; }
+      function contractLabel(p) {
+        const c = contractOf(p);
+        return contractExpiring(p)
+          ? `📄 合約本季到期（${c.years}年約・至第${c.expiresSeason}季）`
+          : `📄 ${c.years}年約・合約至第${c.expiresSeason}季（剩${c.expiresSeason - state.season}季）`;
+      }
+      function suggestedContractYears(p, ev) {
+        const age = Number(p.age) || 25;
+        const delta = ev ? ev.deltaPct : 0;
+        if (age >= 34) return 1;
+        if (age >= 32) return delta > 10 ? 2 : 1;
+        if (age >= 29) return delta > 15 ? 3 : 2;
+        return delta > 20 ? 5 : delta > 5 ? 4 : 3;
+      }
+      // 複數年約年薪：年限越長年薪小幅溢價（鎖定未來表現），老將長約折價
+      function contractAnnualSalary(p, ev, years) {
+        const y = clampNum(Number(years) || 1, 1, 5);
+        const age = Number(p.age) || 25;
+        const rate = age >= 33 ? -0.02 : 0.03;
+        return Math.max(60, Math.round(ev.expectedSalary * (1 + (y - 1) * rate) / 10) * 10);
+      }
+      function signContract(p, years, annualSalary) {
+        const y = clampNum(Number(years) || 1, 1, 5);
+        p.salary = annualSalary;
+        // 休賽季簽約自次季起算；季中提前續約自次季起算
+        p.contract = { years: y, signedSeason: state.season, expiresSeason: state.season + y };
+        return p.contract;
+      }
+      function releaseToFreeMarket(team, p) {
+        state.inSeasonTraining = (state.inSeasonTraining || []).filter(x => x.playerId !== p.id);
+        if (p.isForeign) {
+          p.team = "FOREIGN_POOL"; p.squad = "FARM";
+          if (!state.openForeignIds.includes(p.id)) state.openForeignIds.push(p.id);
+        } else {
+          p.team = "FREE_AGENT"; p.squad = "FARM";
+          state.releasedFA.unshift(p);
+        }
+      }
+      // AI 隊伍自動談約：到期球員多數依評估續複數年約，少數不續約進自由市場
+      function processAIContracts() {
+        let renewed = 0, released = 0;
+        Object.values(state.teams).forEach(team => {
+          if (!team || team.isUser) return;
+          const pool = [...(team.roster || []), ...devListOf(team.id)].filter(p => !p.isOB && contractExpiring(p));
+          pool.forEach(p => {
+            const ev = evaluatePlayerRenewal(p);
+            const keepProb = p.isStar ? 0.97 : ev.deltaPct > 10 ? 0.92 : ev.deltaPct < -15 ? 0.55 : 0.82;
+            if (Math.random() < keepProb) {
+              const years = suggestedContractYears(p, ev);
+              signContract(p, years, contractAnnualSalary(p, ev, years));
+              renewed += 1;
+            } else {
+              team.roster = team.roster.filter(x => x.id !== p.id);
+              team.development = devListOf(team.id).filter(x => x.id !== p.id);
+              releaseToFreeMarket(team, p);
+              released += 1;
+              logNews(`🆓 【合約到期】${team.name}未與【${p.name}】續約，球員進入自由市場。`);
+            }
+          });
+        });
+        if (renewed || released) logNews(`📄 【AI 合約結算】他隊完成 ${renewed} 份複數年約續約，${released} 名球員合約到期進自由市場。`);
+        return { renewed, released };
+      }
+      // 春訓前一週截止：未完成簽約者自動轉自由球員（我方＋AI 殘餘）
+      function expireUnsignedContracts() {
+        processAIContracts();
+        let mine = 0, total = 0;
+        Object.values(state.teams).forEach(team => {
+          if (!team) return;
+          const pool = [...(team.roster || []), ...devListOf(team.id)].filter(p => !p.isOB && contractExpiring(p));
+          pool.forEach(p => {
+            team.roster = team.roster.filter(x => x.id !== p.id);
+            team.development = devListOf(team.id).filter(x => x.id !== p.id);
+            releaseToFreeMarket(team, p);
+            p.contractExpiredFA = true; // v53 剛到期進自由市場，春訓不轉選秀池
+            total += 1;
+            if (team.isUser) {
+              mine += 1;
+              logNews(`🆓 【合約到期未簽】${team.name}【${p.name}】於春訓前一週期限內未完成簽約，自動轉為自由球員進入自由市場！`);
+            }
+          });
+        });
+        if (total) logNews(`📄 【合約期限截止】共 ${total} 名未簽約球員自動轉自由球員${mine ? `（我方 ${mine} 名）` : ""}。`);
+        if (state.teams.SEAGULLS) repairLineup(state);
+        return total;
+      }
+
       function getPlayerTraitSummary(p) {
         const abs = Array.isArray(p.abilities) ? p.abilities : [];
         const gold = abs.filter(a => a.type === "gold").map(a => a.name);
@@ -6512,11 +6626,11 @@
         return Math.round(clampNum(prob, 0.08, 0.94) * 100);
       }
 
-      function executeRenewalOffer(pid, offerSal, mode, promiseRole = true) {
+      function executeRenewalOffer(pid, offerSal, mode, promiseRole = true, years = 1) {
         try {
           ensureOffseasonNegotiationCycle();
           const me = state.teams.SEAGULLS;
-          const p = me.roster.find(x => x.id === pid);
+          const p = me.roster.find(x => x.id === pid) || devListOf("SEAGULLS").find(x => x.id === pid); // v53 含育成
           if (!p) return;
           const ev = evaluatePlayerRenewal(p);
           const amt = Math.max(50, Math.round((Number(offerSal) || ev.expectedSalary) / 10) * 10);
@@ -6528,25 +6642,29 @@
               return;
             }
             const prevSal = p.salary;
-            p.salary = amt;
+            const yrs = clampNum(Number(years) || 1, 1, 5);
+            signContract(p, yrs, amt); // v53 複數年約
             state.offseasonNegotiations.decisions[p.id] = {
               status: "renewed",
               mode: "sweeten",
               offeredSalary: amt,
               prevSalary: prevSal,
+              years: yrs,
+              expiresSeason: p.contract.expiresSeason,
               season: state.season
             };
             const diff = amt - prevSal;
-            logNews(`✍️ 【加碼續約成功】港都海鷗與【${p.name}】簽下 ${amt} 萬新約（${diff >= 0 ? `+${diff}` : diff}萬）。`);
+            logNews(`✍️ 【合約簽訂】港都海鷗與【${p.name}】簽下 ${yrs} 年複數年約，年薪 ${amt} 萬（${diff >= 0 ? `+${diff}` : diff}萬，合約至第 ${p.contract.expiresSeason} 季）。`);
             SoundFX.coin();
             renderAll();
             showActionResult({
               icon: "✍️",
               title: "續約成功",
-              body: `【${p.name}】接受 ${amt.toLocaleString()} 萬續約條件，繼續為港都海鷗效力！`,
+              body: `【${p.name}】接受 ${yrs} 年約、年薪 ${amt.toLocaleString()} 萬，合約至第 ${p.contract.expiresSeason} 季，繼續為港都海鷗效力！`,
               details: [
                 ["原薪資", `${prevSal.toLocaleString()} 萬`],
-                ["新薪資", `${amt.toLocaleString()} 萬（${diff >= 0 ? "+" : ""}${diff.toLocaleString()} 萬）`]
+                ["新合約", `${yrs} 年約・年薪 ${amt.toLocaleString()} 萬（${diff >= 0 ? "+" : ""}${diff.toLocaleString()} 萬）`],
+                ["合約到期", `第 ${p.contract.expiresSeason} 季結束`]
               ]
             });
             return;
@@ -6560,7 +6678,7 @@
             const odds = computeCutSuccessProb(p, amt, ev, promiseRole);
             if (Math.random() * 100 < odds) {
               const prevSal = p.salary;
-              p.salary = amt;
+              signContract(p, 1, amt); // v53 降薪協商為1年約
               state.offseasonNegotiations.decisions[p.id] = {
                 status: "cut_agreed",
                 mode: "cut",
@@ -6602,9 +6720,14 @@
           }
 
           if (mode === "release") {
-            const idx = me.roster.findIndex(x => x.id === pid);
-            if (idx === -1) return;
-            const [rel] = me.roster.splice(idx, 1);
+            let idx = me.roster.findIndex(x => x.id === pid);
+            let rel;
+            if (idx !== -1) { [rel] = me.roster.splice(idx, 1); }
+            else {
+              idx = devListOf("SEAGULLS").findIndex(x => x.id === pid);
+              if (idx === -1) return;
+              [rel] = devListOf("SEAGULLS").splice(idx, 1);
+            }
             state.inSeasonTraining = (state.inSeasonTraining || []).filter(s => s.playerId !== rel.id);
             state.offseasonNegotiations.decisions[rel.id] = {
               status: "released_fa",
@@ -6637,29 +6760,33 @@
           const me = state.teams.SEAGULLS;
           const decs = state.offseasonNegotiations.decisions;
           let count = 0;
-          me.roster.forEach(p => {
-            if (p.isOB) return;
+          [...me.roster, ...devListOf("SEAGULLS")].forEach(p => {
+            if (p.isOB || !contractExpiring(p)) return; // v53 只談到期合約
             const d = decs[p.id];
             if (d && (d.status === "renewed" || d.status === "cut_agreed")) return;
             const ev = evaluatePlayerRenewal(p);
             const prevSal = p.salary;
-            p.salary = ev.expectedSalary;
+            const yrs = suggestedContractYears(p, ev);
+            const annual = contractAnnualSalary(p, ev, yrs);
+            signContract(p, yrs, annual);
             decs[p.id] = {
               status: "renewed",
               mode: "sweeten",
-              offeredSalary: ev.expectedSalary,
+              offeredSalary: annual,
               prevSalary: prevSal,
+              years: yrs,
+              expiresSeason: p.contract.expiresSeason,
               season: state.season
             };
             count += 1;
           });
           if (count > 0) {
-            logNews(`✍️ 【批次續約完成】已依期望薪資完成 ${count} 名球員續約。`);
+            logNews(`✍️ 【批次合約簽訂】已依表現評估完成 ${count} 名到期球員複數年約續約。`);
             SoundFX.coin();
             showActionResult({
               icon: "✍️",
               title: "批次續約完成",
-              body: `已依期望薪資完成 ${count} 名球員續約。`,
+              body: `已依表現評估與建議年限完成 ${count} 名到期球員複數年約續約。`,
               details: [["續約人數", `${count} 名`], ["目前資金", `${Number(state.funds).toLocaleString()} 萬`]]
             });
           } else {
@@ -6761,7 +6888,7 @@
         if (st === "OFFSEASON") {
           ensureOffseasonNegotiationCycle();
           const decs = state.offseasonNegotiations.decisions;
-          const n = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
+          const n = [...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
           if (n > 0) pins.roster = { text: `談約${n}`, cls: "" };
         }
         return pins;
@@ -6945,7 +7072,7 @@
         if (st.code === "OFFSEASON") {
           ensureOffseasonNegotiationCycle();
           const decs = state.offseasonNegotiations.decisions;
-          const n = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
+          const n = [...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
           return { mod: "roster", text: n > 0 ? `📋 休賽季：${n} 位球員待談約（球員宿舍）` : `📋 休賽季調整期：備戰第 ${Math.min(20, state.season + 1)} 季` };
         }
         if (state.week <= 4) return { mod: "training", text: `🌸 春訓集訓期（第 ${state.week}/5 週）：訓練中心集訓 +20%` };
@@ -6985,7 +7112,7 @@
         const tradeOpen = st === "REGULAR" && state.regularGames < 100;
         const chStats = getCheerStats();
         ensureOffseasonNegotiationCycle();
-        const pendingRenewCnt = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((state.offseasonNegotiations.decisions[p.id] || {}).status)).length;
+        const pendingRenewCnt = [...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((state.offseasonNegotiations.decisions[p.id] || {}).status)).length;
 
         return [
           { mod: "schedule",   icon: "⚾", title: "賽程戰績", sub: `${state.regularGames}/130場`, badge: st === "PLAYOFFS" ? "季後賽" : "", bCls: "hot" },
@@ -7338,7 +7465,7 @@
                 <span class="pi-role"><span>${esc(roleTxt)}</span><span>${esc(tbTxt)}</span></span>
               </div>
               <div style="padding:6px 10px 0;font-size:11px;color:#cbd5e1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <span>年齡 <b>${p.age}歲</b>・年薪 <b>${p.salary}萬</b>・所屬 <b>${esc(getTeamDisplayName(p.team))}</b></span>
+                <span>年齡 <b>${p.age}歲</b>・年薪 <b>${p.salary}萬</b>・所屬 <b>${esc(getTeamDisplayName(p.team))}</b>${p.contract ? `・${contractLabel(p)}` : ""}</span>
                 ${p.isForeign ? `<span style="background:#7e22ce;color:#f3e8ff;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">外籍洋將</span>` : ""}
                 ${p.isStar ? `<span style="background:#be123c;color:#ffe4e6;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">看板球星</span>` : ""}
                 ${p.reincarnatedFrom ? `<span style="color:#fde047;">✨ 轉生前世：${esc(p.reincarnatedFrom)}</span>` : ""}
@@ -7937,22 +8064,24 @@
           const forN   = me.roster.filter(p => p.isForeign).length;
           const isOffseason = getWeekStage(state.week).code === "OFFSEASON";
           const decs = state.offseasonNegotiations.decisions;
-          const undecidedCount = me.roster.filter(p => !p.isOB && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
+          const undecidedCount = [...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length; // v53 到期未簽
           const list = me.roster.filter(p => p.squad === rosterFilter);
 
           const offseasonPanelHtml = isOffseason ? `
             <div class="card-box" style="border-color:#fbbf24;background:linear-gradient(135deg,#17253b,#0b1524);">
               <div class="row-between">
-                <span style="font-weight:900;color:#fbbf24;">💼 休賽季球員續約與薪資談判（待談 ${undecidedCount} 人）</span>
-                <button type="button" class="btn-action btn-sm btn-gold" id="btn-auto-renew-all">⚡ 一鍵依期望續約</button>
+                <span style="font-weight:900;color:#fbbf24;">💼 休賽季合約談判（到期待簽 ${undecidedCount} 人）</span>
+                <button type="button" class="btn-action btn-sm btn-gold" id="btn-auto-renew-all">⚡ 一鍵依評估續約</button>
               </div>
               <div style="font-size:10.5px;color:#cbd5e1;">
-                系統依成績、特能（金特/洋將高溢價）、年齡與定位計算「期望薪資」，並顯示 34 歲以上老將加成後的<b>降薪協商成功率</b>。
+                可簽 <b>1–5 年複數年約</b>，年薪依成績、能力、年齡與定位綜合評估（年限越長年薪小幅溢價、老將長約折價），建議年限依年齡與表現。<b style="color:#fda4af;">簽約期限至春訓前一週（第 52 週結束，剩 ${Math.max(0, 52 - state.week)} 週），屆時未完成簽約自動轉自由球員進自由市場。</b>
               </div>
-              ${me.roster.filter(p => !p.isOB).map(p => {
+              ${[...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB).map(p => {
                 const ev = evaluatePlayerRenewal(p);
                 const d = decs[p.id] || {};
-                const statusBadge = d.status === "renewed"
+                const statusBadge = !contractExpiring(p)
+                  ? `<span style="color:#34d399;font-weight:900;">✅ 合約中至第${contractOf(p).expiresSeason}季</span>`
+                  : d.status === "renewed"
                   ? `<span style="color:#34d399;font-weight:900;">✅ 已續約 (${p.salary}萬)</span>`
                   : d.status === "cut_agreed"
                   ? `<span style="color:#6ee7b7;font-weight:900;">🤝 已降薪 (${p.salary}萬)</span>`
@@ -7973,12 +8102,13 @@
                       ${statusBadge}
                     </div>
                     <div style="font-size:10.5px;color:#cbd5e1;">
-                      現薪 <b>${p.salary}萬</b> ・ 期望 <b>${ev.expectedSalary}萬</b>（<span style="color:${ev.deltaPct>=0?"#34d399":"#fda4af"};font-weight:800;">${ev.deltaPct>=0?`+${ev.deltaPct}%`:`${ev.deltaPct}%`}</span>） ・ 意願 <b>${ev.loyaltyMood}</b>
+                      ${contractLabel(p)}${p.squad === "DEV" ? "・育成" : ""}<br>
+                      現薪 <b>${p.salary}萬</b> ・ 評估年薪 <b>${ev.expectedSalary}萬</b>（<span style="color:${ev.deltaPct>=0?"#34d399":"#fda4af"};font-weight:800;">${ev.deltaPct>=0?`+${ev.deltaPct}%`:`${ev.deltaPct}%`}</span>） ・ 建議 <b>${suggestedContractYears(p, ev)}年約</b> ・ 意願 <b>${ev.loyaltyMood}</b>
                     </div>
                     <div style="font-size:10px;color:#94a3b8;">${esc(ev.perfLabel)}｜${esc(ev.reasonNote)}</div>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                      <button type="button" class="btn-action btn-sm btn-green" data-renew-sweeten="${p.id}" data-amt="${sweetenAmt}">加碼續約 ${sweetenAmt}萬</button>
-                      <button type="button" class="btn-action btn-sm" style="background:#d97706;color:#fff;" data-renew-cut="${p.id}" data-amt="${cutAmt}">降薪 ${cutAmt}萬 (${cutProb}%)</button>
+                      ${[1, 2, 3, 5].map(y => `<button type="button" class="btn-action btn-sm ${y === suggestedContractYears(p, ev) ? "btn-gold" : "btn-green"}" data-renew-sweeten="${p.id}" data-years="${y}" data-amt="${contractAnnualSalary(p, ev, y)}">簽${y}年約 ${contractAnnualSalary(p, ev, y)}萬/年</button>`).join("")}
+                      <button type="button" class="btn-action btn-sm" style="background:#d97706;color:#fff;" data-renew-cut="${p.id}" data-amt="${cutAmt}">降薪1年 ${cutAmt}萬 (${cutProb}%)</button>
                       <button type="button" class="btn-action btn-sm btn-red" data-renew-fa="${p.id}">放行 FA</button>
                     </div>
                   </div>
@@ -8759,7 +8889,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               sweetBtn.getAttribute("data-renew-sweeten"),
               Number(sweetBtn.getAttribute("data-amt")),
               "sweeten",
-              false
+              false,
+              Number(sweetBtn.getAttribute("data-years")) || 1
             );
             return;
           }
@@ -9071,6 +9202,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             }
             const [fa] = state.releasedFA.splice(idx, 1);
             fa.team = "SEAGULLS";
+            fa.contract = { years: 1, signedSeason: state.season, expiresSeason: state.week >= 37 ? state.season + 1 : state.season }; // v53
             if (toDev) {
               fa.squad = "DEV";
               devListOf("SEAGULLS").push(fa);
