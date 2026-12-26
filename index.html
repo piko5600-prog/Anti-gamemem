@@ -2135,7 +2135,7 @@
         return `
             <div class="card-box" style="border-color:#34d399;">
               <div class="row-between">
-                <span style="font-weight:900;color:#34d399;">🌱 二軍聯賽（全年 ${FARM_TOTAL_GAMES} 場・二軍總教練${coachOf("SEAGULLS","farm").name}「${coachOf("SEAGULLS","farm").ability}」自動調配出賽）</span>
+                <span style="font-weight:900;color:#34d399;">🌱 二軍聯賽（全年 ${FARM_TOTAL_GAMES} 場・二軍總教練${(coachOf("SEAGULLS","farm")||{name:"（空缺）",ability:"—"}).name}「${(coachOf("SEAGULLS","farm")||{ability:"—"}).ability}」自動調配出賽）</span>
                 <span style="color:#fbbf24;font-weight:900;">已賽 ${fl.played}/${FARM_TOTAL_GAMES}</span>
               </div>
               <div style="font-size:10.5px;color:#94a3b8;">隨一軍例行賽進度自動模擬，產生打擊／投球數據並影響球員成長；二軍成績不計入一軍數據。</div>
@@ -2453,13 +2453,40 @@
       function coachSalaryOf(role, value) {
         return role === "manager" ? Math.round(value * 1400) : Math.round(value * 110);
       }
+      function fmtCoachValue(c) { const v = Number(c.value) || 0; return c.role === "manager" ? v.toFixed(1) : (Math.round(v * 10) / 10).toString().replace(/\.0$/, ""); }
+      function coachGradeOf(c) {
+        const v = Number(c.value) || 0;
+        if (c.role === "manager") return v >= 2.4 ? "S" : v >= 2.0 ? "A" : v >= 1.6 ? "B" : v >= 1.2 ? "C" : "D";
+        return v >= 18 ? "S" : v >= 15 ? "A" : v >= 12 ? "B" : v >= 9 ? "C" : "D";
+      }
+      // v47：能力變化顯示（本季累計 ▲▼＋最近趨勢）
+      function coachTrendHtml(c) {
+        const sd = Number(c.seasonDelta) || 0, tr = Number(c.trend) || 0;
+        const unit = c.role === "manager" ? "" : "%";
+        const sdR = Math.round(sd * 10) / 10;
+        const sdTxt = sdR === 0 ? "本季 —" : `本季 ${sdR > 0 ? "▲+" : "▼"}${sdR.toFixed(1)}${unit}`;
+        const sdCol = sd > 0.04 ? "#34d399" : sd < -0.04 ? "#f87171" : "#94a3b8";
+        const trTxt = tr > 0.004 ? "📈成長中" : tr < -0.004 ? "📉衰退中" : "➡️持平";
+        const trCol = tr > 0.004 ? "#34d399" : tr < -0.004 ? "#f87171" : "#94a3b8";
+        return `<span style="font-size:10px;font-weight:900;color:${sdCol};">${sdTxt}</span> <span style="font-size:10px;color:${trCol};">${trTxt}</span>`;
+      }
       function decorateCoach(c, teamId) {
         if (!c) return null;
         const ri = Math.max(0, COACH_ROLES.findIndex(r => r.key === c.role));
+        const fv = fmtCoachValue(c);
         return { ...c, teamId: teamId || c.teamId || "SEAGULLS",
-          roleLabel: COACH_ROLES[ri].label, roleIcon: COACH_ROLES[ri].icon,
+          roleLabel: COACH_ROLES[ri].label, roleIcon: COACH_ROLES[ri].icon, grade: coachGradeOf(c),
           salary: Number(c.salary) || coachSalaryOf(c.role, Number(c.value) || 0),
-          effectText: ri === 0 ? `比賽戰力 +${c.value}` : ri === 4 ? `二軍成長 +${c.value}%・二軍戰力加成` : `戰力加成・${COACH_ROLES[ri].label.replace("教練","")}訓練成長 +${c.value}%` };
+          effectText: ri === 0 ? `比賽戰力 +${fv}` : ri === 4 ? `二軍成長 +${fv}%・二軍戰力加成` : `戰力加成・${COACH_ROLES[ri].label.replace("教練","")}訓練成長 +${fv}%` };
+      }
+      // v47：教練成長欄位補齊（舊存檔相容）
+      function ensureCoachGrowthFields(c) {
+        if (!c) return c;
+        if (typeof c.baseValue !== "number") c.baseValue = Number(c.value) || 0;
+        if (typeof c.trend !== "number") c.trend = 0;
+        if (typeof c.seasonDelta !== "number") c.seasonDelta = Math.round(((Number(c.value) || 0) - c.baseValue) * 100) / 100;
+        if (!Number(c.age)) c.age = 48;
+        return c;
       }
       // v46：預備教練池 60 人（每職務 12 人，名字／特殊能力／AI 頭像各不相同）
       const COACH_POOL_ABILITY = {
@@ -2499,7 +2526,85 @@
         if (!state.coachOffice || typeof state.coachOffice !== "object" || !state.coachOffice.staff || !Array.isArray(state.coachOffice.pool)) {
           state.coachOffice = defaultCoachOffice();
         }
+        Object.values(state.coachOffice.staff).forEach(ensureCoachGrowthFields);
+        state.coachOffice.pool.forEach(ensureCoachGrowthFields);
         return state.coachOffice;
+      }
+      // v47：他隊教練團持久化（能力隨其戰績成長衰退，不再每次重生）
+      function ensureCoachLeague() {
+        if (!state) return {};
+        if (!state.coachLeague || typeof state.coachLeague !== "object") state.coachLeague = {};
+        TEAMS_CONFIG.filter(t => !t.isUser).forEach(t => {
+          if (!Array.isArray(state.coachLeague[t.id]) || state.coachLeague[t.id].length !== 5) {
+            const ti = Math.max(0, TEAMS_CONFIG.findIndex(x => x.id === t.id));
+            state.coachLeague[t.id] = (COACH_DATA[t.id] || COACH_DATA.SEAGULLS).map((d, ri) => ensureCoachGrowthFields({
+              id: `coach-${t.id}-${ri}`, name: d[0], role: COACH_ROLES[ri].key, ability: d[1], value: d[2],
+              salary: coachSalaryOf(COACH_ROLES[ri].key, d[2]),
+              age: 45 + ((ti * 5 + ri * 3) % 18), avatarSheet: 0, avatarCell: ri * 6 + ti }));
+          }
+          state.coachLeague[t.id].forEach(ensureCoachGrowthFields);
+        });
+        return state.coachLeague;
+      }
+      // v47：教練能力每週結算——現任隨比賽戰績（農場教練看二軍戰績）＋年齡；預備池持續進修成長／年長退化
+      function coachAgeRate(age, isManager) {
+        const a = Number(age) || 48;
+        const base = a <= 42 ? 0.055 : a <= 50 ? 0.022 : a <= 57 ? -0.018 : a <= 63 ? -0.05 : -0.09;
+        return isManager ? base / 6 : base;
+      }
+      function applyCoachDelta(c, delta) {
+        ensureCoachGrowthFields(c);
+        const lo = c.role === "manager" ? 0.8 : 5, hi = c.role === "manager" ? 3.2 : 24;
+        const before = Number(c.value) || 0;
+        c.value = Math.round(clampNum(before + delta, lo, hi) * 100) / 100;
+        const real = Math.round((c.value - before) * 100) / 100;
+        c.trend = real;
+        c.seasonDelta = Math.round(((Number(c.seasonDelta) || 0) + real) * 100) / 100;
+        c.salary = coachSalaryOf(c.role, c.value); // 年薪隨能力調整
+        return real;
+      }
+      function processCoachGrowthWeekly() {
+        if (!state || !state.teams) return;
+        const office = ensureCoachOffice();
+        const league = ensureCoachLeague();
+        if (!state.coachGrowthSnap || typeof state.coachGrowthSnap !== "object") state.coachGrowthSnap = {};
+        const fl = (state.farmLeague && state.farmLeague.standings) ? state.farmLeague.standings : {};
+        // 跨季年齡 +1（第37週後結算一次）＋本季變化歸零
+        if (state.week >= 37 && state.coachAgedSeason !== state.season) {
+          state.coachAgedSeason = state.season;
+          const all = [...Object.values(office.staff), ...office.pool,
+            ...Object.values(league).flat()].filter(Boolean);
+          all.forEach(c => { c.age = (Number(c.age) || 48) + 1; c.seasonDelta = 0; c.baseValue = Number(c.value) || 0; });
+          state.coachGrowthSnap = {};
+        }
+        TEAMS_CONFIG.forEach(t => {
+          const tm = state.teams[t.id]; if (!tm) return;
+          const snap = state.coachGrowthSnap[t.id] || { w: tm.wins || 0, l: tm.losses || 0, fw: (fl[t.id] || {}).w || 0, fl: (fl[t.id] || {}).l || 0 };
+          let dw = (tm.wins || 0) - snap.w, dl = (tm.losses || 0) - snap.l;
+          let fdw = ((fl[t.id] || {}).w || 0) - snap.fw, fdl = ((fl[t.id] || {}).l || 0) - snap.fl;
+          if (dw < 0 || dl < 0) { dw = 0; dl = 0; }       // 跨季戰績歸零
+          if (fdw < 0 || fdl < 0) { fdw = 0; fdl = 0; }
+          state.coachGrowthSnap[t.id] = { w: tm.wins || 0, l: tm.losses || 0, fw: (fl[t.id] || {}).w || 0, fl: (fl[t.id] || {}).l || 0 };
+          const staff = t.isUser ? COACH_ROLES.map(r => office.staff[r.key]).filter(Boolean) : (league[t.id] || []);
+          staff.forEach(c => {
+            const isMgr = c.role === "manager";
+            const net = c.role === "farm" ? (fdw - fdl) * 0.9 + (dw - dl) * 0.25 : (dw - dl);
+            const weight = isMgr ? 1 : c.role === "farm" ? 0.85 : 0.7;
+            const step = isMgr ? 0.016 : 0.10;
+            let delta = net * step * weight + coachAgeRate(c.age, isMgr) * 0.6 + (Math.random() - 0.5) * (isMgr ? 0.008 : 0.05);
+            const cap = isMgr ? 0.09 : 0.55;
+            delta = clampNum(delta, -cap, cap);
+            applyCoachDelta(c, delta);
+          });
+        });
+        // 預備教練池：無比賽，靠進修持續成長，年長逐漸退化
+        office.pool.forEach(c => {
+          const isMgr = c.role === "manager";
+          let delta = coachAgeRate(c.age, isMgr) + (Math.random() - 0.5) * (isMgr ? 0.012 : 0.07);
+          if (Math.random() < 0.06) delta += isMgr ? 0.03 : 0.22;        // 進修突破
+          if (Math.random() < 0.04) delta -= isMgr ? 0.025 : 0.18;       // 狀態下滑
+          applyCoachDelta(c, clampNum(delta, isMgr ? -0.06 : -0.4, isMgr ? 0.06 : 0.45));
+        });
       }
       let coachPoolFilter = "ALL";
       function coachesOf(teamId) {
@@ -2507,6 +2612,7 @@
           const office = ensureCoachOffice();
           return COACH_ROLES.map(r => decorateCoach(office.staff[r.key], "SEAGULLS")).filter(Boolean);
         }
+        if (state) return (ensureCoachLeague()[teamId] || []).map(c => decorateCoach(c, teamId));
         const ti = Math.max(0, TEAMS_CONFIG.findIndex(t => t.id === teamId));
         return (COACH_DATA[teamId] || COACH_DATA.SEAGULLS).map((d, ri) => decorateCoach({
           id: `coach-${teamId}-${ri}`, name: d[0], role: COACH_ROLES[ri].key, ability: d[1], value: d[2],
@@ -2519,7 +2625,7 @@
         const v = r => (cs.find(c => c.role === r) || {}).value || 0;
         return {
           match: Math.round((v("manager") + (v("pitching") + v("hitting") + v("defense")) * 0.03) * 100) / 100,
-          trainPitch: v("pitching"), trainHit: v("hitting"), trainDef: v("defense"), farm: v("farm")
+          trainPitch: Math.round(v("pitching") * 10) / 10, trainHit: Math.round(v("hitting") * 10) / 10, trainDef: Math.round(v("defense") * 10) / 10, farm: Math.round(v("farm") * 10) / 10
         };
       }
       let coachPortraitReady = false;
@@ -2556,8 +2662,8 @@
         return `<div style="display:flex;gap:8px;align-items:center;background:#0f1d30;border:1px solid ${color || "#1e293b"};border-radius:9px;padding:7px 8px;">
           ${coachPortraitHtml(c)}
           <span style="min-width:0;">
-            <b style="color:#fff;">${esc(c.name)}</b> <span style="font-size:10.5px;color:#fbbf24;font-weight:900;">${c.roleIcon} ${esc(teamName || "")}${c.roleLabel}</span><br>
-            <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲・年薪 ${Number(c.salary).toLocaleString()}萬</span><br><span class="coach-ability">✨ <b>${esc(c.ability)}</b>：${esc(c.effectText)}</span>
+            <b style="color:#fff;">${esc(c.name)}</b> <span style="font-size:10.5px;color:#fbbf24;font-weight:900;">${c.roleIcon} ${esc(teamName || "")}${c.roleLabel}・${c.grade}級</span><br>
+            <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲・年薪 ${Number(c.salary).toLocaleString()}萬</span> ${coachTrendHtml(c)}<br><span class="coach-ability">✨ <b>${esc(c.ability)}</b>：${esc(c.effectText)}</span>
           </span></div>`;
       }
       function renderCoachesHtml() {
@@ -2573,8 +2679,8 @@
             <span><b style="color:#fca5a5;">${r.icon} ${r.label}：空缺</b><br><span style="font-size:10.5px;color:#94a3b8;">從下方預備教練池聘任${r.label}，空缺期間無此加成。</span></span></div>`;
           return `<div style="display:flex;gap:8px;align-items:center;background:#0f1d30;border:1px solid #2563eb;border-radius:9px;padding:7px 8px;">
             ${coachPortraitHtml(c)}
-            <span style="min-width:0;flex:1;"><b style="color:#fff;">${esc(c.name)}</b> <span style="font-size:10.5px;color:#fbbf24;font-weight:900;">${c.roleIcon} ${c.roleLabel}</span>
-            <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲・年薪 ${c.salary.toLocaleString()}萬</span><br>
+            <span style="min-width:0;flex:1;"><b style="color:#fff;">${esc(c.name)}</b> <span style="font-size:10.5px;color:#fbbf24;font-weight:900;">${c.roleIcon} ${c.roleLabel}・${c.grade}級</span>
+            <span style="font-size:10.5px;color:#94a3b8;white-space:nowrap;">${c.age}歲・年薪 ${c.salary.toLocaleString()}萬</span> ${coachTrendHtml(c)}<br>
             <span class="coach-ability">✨ <b>${esc(c.ability)}</b>：${esc(c.effectText)}</span></span>
             <button type="button" class="btn-action btn-sm" style="background:#7f1d1d;flex-shrink:0;" data-fire-coach="${r.key}">解約</button></div>`;
         }).join("");
@@ -2582,12 +2688,12 @@
           <div class="card-box" style="border-color:#38bdf8;">
             <div class="row-between"><span style="font-weight:900;color:#38bdf8;">🏢 教練團辦公室・港都海鷗現任教練團</span>
             <span style="color:#fbbf24;font-weight:900;">戰力加成 +${b.match}</span></div>
-            <div style="font-size:10.5px;color:#94a3b8;">教練年薪合計 ${staffSalary.toLocaleString()} 萬（每週薪資結算）；聘任需簽約金（年薪 20%），解約需違約金（年薪 30%），被更換／解約教練回到預備池。</div>
+            <div style="font-size:10.5px;color:#94a3b8;">教練年薪合計 ${staffSalary.toLocaleString()} 萬（每週薪資結算）；能力隨比賽戰績與年齡每週成長／衰退、年薪隨能力調整。聘任簽約金年薪 20%、解約違約金 30%，被更換／解約教練回到預備池。</div>
             <div style="display:grid;grid-template-columns:1fr;gap:6px;">${staffHtml}</div>
           </div>
           <div class="card-box" style="border-color:#34d399;">
             <div class="row-between"><span style="font-weight:900;color:#34d399;">🗂️ 預備教練池（${office.pool.length} 人）</span>
-            <span style="font-size:10.5px;color:#94a3b8;">聘任即更換同職務現任教練</span></div>
+            <span style="font-size:10.5px;color:#94a3b8;">持續成長／退化・聘任即更換同職務</span></div>
             <div style="display:flex;gap:5px;flex-wrap:wrap;">
               <button type="button" class="btn-action btn-sm" data-coach-filter="ALL" style="${coachPoolFilter==="ALL"?"background:#059669;":""}">全部</button>
               ${COACH_ROLES.map(r => `<button type="button" class="btn-action btn-sm" data-coach-filter="${r.key}" style="${coachPoolFilter===r.key?"background:#059669;":""}">${r.icon} ${r.label}</button>`).join("")}
@@ -2597,8 +2703,8 @@
                 return `<div style="display:flex;gap:6px;align-items:center;background:#0f1d30;border:1px solid #1e293b;border-radius:9px;padding:6px;">
                 ${coachPortraitHtml(c, true)}
                 <span style="min-width:0;flex:1;"><b style="color:#fff;font-size:12px;">${esc(c.name)}</b>
-                <span style="font-size:10px;color:#fbbf24;font-weight:900;">${c.roleIcon}${c.roleLabel}</span><br>
-                <span style="font-size:10px;color:#94a3b8;">${c.age}歲・年薪${c.salary.toLocaleString()}萬</span><br>
+                <span style="font-size:10px;color:#fbbf24;font-weight:900;">${c.roleIcon}${c.roleLabel}・${c.grade}級</span><br>
+                <span style="font-size:10px;color:#94a3b8;white-space:nowrap;">${c.age}歲・年薪${c.salary.toLocaleString()}萬</span> ${coachTrendHtml(c)}<br>
                 <span class="coach-ability" style="font-size:10px;">✨ <b>${esc(c.ability)}</b>：${esc(c.effectText)}</span><br>
                 <button type="button" class="btn-action btn-sm btn-green" data-hire-coach="${c.id}">聘任${cur ? `（換 ${esc(cur.name)}）` : "（補空缺）"}</button></span></div>`; }).join("")}
             </div>
@@ -5343,6 +5449,7 @@
         processDevelopmentGrowth();
         processGrowthWeekly();
         syncFarmLeague();
+        processCoachGrowthWeekly(); // v47：教練能力隨戰績成長衰退＋預備池成長退化（薪資結算前）
         const mult = getRevenueMults();
         const baseSp = 95 + state.reputation * 1.4 + state.winStreak * 8;
         const sp = Math.round(baseSp * (1 + (mult.sponsorBonusPct || 0) / 100));
@@ -7335,7 +7442,7 @@
               <div style="font-size:10.5px;color:#cbd5e1;">
                 一軍、二軍與育成球員都可複數整批分配訓練項目，也可一鍵全體訓練；訓練基地等級越高成長越快。
               </div>
-              <div style="font-size:10.5px;color:#7dd3fc;">🧢 教練加成：投手${coachOf("SEAGULLS","pitching").name}「${coachOf("SEAGULLS","pitching").ability}」+${coachBonus("SEAGULLS").trainPitch}%・打擊${coachOf("SEAGULLS","hitting").name} +${coachBonus("SEAGULLS").trainHit}%・守備${coachOf("SEAGULLS","defense").name} +${coachBonus("SEAGULLS").trainDef}%（二軍另加二軍總教練一半加成）</div>
+              <div style="font-size:10.5px;color:#7dd3fc;">🧢 教練加成：投手${(coachOf("SEAGULLS","pitching")||{name:"（空缺）",ability:"—"}).name}「${(coachOf("SEAGULLS","pitching")||{ability:"—"}).ability}」+${coachBonus("SEAGULLS").trainPitch}%・打擊${(coachOf("SEAGULLS","hitting")||{name:"（空缺）"}).name} +${coachBonus("SEAGULLS").trainHit}%・守備${(coachOf("SEAGULLS","defense")||{name:"（空缺）"}).name} +${coachBonus("SEAGULLS").trainDef}%（二軍另加二軍總教練一半加成）</div>
               <div style="font-size:10.5px;color:#a7f3d0;">📈 球員能力隨<b>年齡</b>（成長期遞增／巔峰維持／衰退期遞減）、<b>訓練項目</b>與<b>比賽成果</b>增減；指派後每週自動訓練（${TRAIN_WEEKLY_FEE} 萬／人／週），變化可在球員資訊查看。</div>
               <label style="font-size:11px;color:#94a3b8;font-weight:800;">選擇訓練項目</label>
               <select class="select-dark" id="sel-train-focus">
