@@ -159,12 +159,13 @@
     .town-hud {
       flex: 0 0 auto;
       display: flex;
+      flex-wrap: wrap;
       gap: 5px;
       padding: 6px 8px 2px;
       justify-content: space-between;
     }
     .town-chip {
-      flex: 1 1 0;
+      flex: 1 1 auto;
       min-width: 0;
       background: rgba(4, 24, 43, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.45);
@@ -546,11 +547,12 @@
     .pi-num.pitcher { background: linear-gradient(180deg, #fca5a5, #dc2626); color: #fff; }
     .pi-name { font-size: 19px; font-weight: 900; display: flex; align-items: center; padding: 4px 10px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pi-role { display: flex; align-items: center; gap: 10px; padding: 4px 10px; font-size: 12.5px; font-weight: 800; color: #334155; white-space: nowrap; }
-    .pi-main { display: flex; gap: 10px; padding: 10px; }
+    .pi-main { display: flex; gap: 10px; padding: 10px; align-items: flex-start; }
     .pi-left { flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .pi-star { font-size: 24px; font-weight: 900; color: #fb923c; line-height: 1; }
     .pi-star .star-ic { color: #facc15; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
-    .pi-portrait { width: 88px; height: 104px; background: linear-gradient(180deg, #e0f2fe, #bae6fd); border: 2px solid #e2e8f0; border-radius: 6px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+    .pi-portrait { width: 92px; height: 92px; background: linear-gradient(180deg, #e0f2fe, #bae6fd); border: 2px solid #e2e8f0; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+    .pi-portrait .pc-avatar-lg { width: 88px; height: 88px; margin: 0; }
     .pi-portrait .pc-doll { width: 68px; height: 92px; margin: 0; }
     .pi-portrait .pc-head { width: 40px; height: 40px; margin-left: -20px; top: 6px; }
     .pi-portrait .pc-head i { height: 17px; top: -5px; left: -4px; right: -4px; border-radius: 20px 20px 4px 4px; }
@@ -561,12 +563,12 @@
     .pi-hot.h2 { background: #991b1b; }
     .pi-hot.h1 { background: #b91c1c; }
     .pi-hot.h0 { background: #1e293b; color: #94a3b8; }
-    .pi-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+    .pi-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; }
     .pi-row { display: flex; align-items: center; gap: 8px; padding: 4.5px 2px; border-bottom: 1px solid rgba(148,163,184,0.25); font-size: 13px; }
     .pi-row:last-child { border-bottom: none; }
-    .pi-row .lbl { width: 64px; font-weight: 800; color: #e2e8f0; white-space: nowrap; }
+    .pi-row .lbl { width: 62px; flex-shrink: 0; font-weight: 800; color: #e2e8f0; white-space: nowrap; }
     .pi-grade { font-size: 17px; font-weight: 900; width: 20px; text-align: center; line-height: 1; }
-    .pi-val { font-weight: 900; color: #fff; font-size: 14px; }
+    .pi-val { font-weight: 900; color: #fff; font-size: 14px; white-space: nowrap; }
     .pi-band { color: #94a3b8; font-size: 11px; font-weight: 700; }
     .pi-apt { font-size: 16px; font-weight: 900; color: #fde047; }
     .pi-section { padding: 0 10px 10px; }
@@ -600,11 +602,12 @@
     }
     .ticker-msg {
       font-size: 11px;
+      line-height: 1.35;
       color: #e2e8f0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      overflow-wrap: anywhere;
       flex: 1;
+      min-width: 0;
     }
     .stage-pill {
       background: rgba(14, 165, 233, 0.2);
@@ -754,6 +757,7 @@
     }
     .modal-body {
       flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior: contain;
@@ -763,6 +767,7 @@
       gap: 10px;
       font-size: 12px;
     }
+    .modal-body > * { flex-shrink: 0; }
 
     .center-backdrop {
       position: fixed;
@@ -816,7 +821,7 @@
       transition: transform 0.1s ease;
     }
     .btn-action:active:not(:disabled) { transform: scale(0.96); }
-    .btn-action:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; }
+    .btn-action:disabled { background: #1e293b !important; color: #64748b !important; cursor: not-allowed; opacity: .75; box-shadow: none; }
     .btn-gold { background: #f59e0b; color: #0f172a; }
     .btn-green { background: #059669; color: #fff; }
     .btn-red { background: #be123c; color: #fff; }
@@ -6462,7 +6467,7 @@
           if (p.isPitcher) {
             const spdRow = scoutMasked && scoutLvl <= 0
               ? `<div class="pi-row"><span class="lbl">球速</span><span class="pi-grade" style="color:#64748b;">？</span><span class="pi-band">km/h</span></div>`
-              : `<div class="pi-row"><span class="lbl">球速</span><span class="pi-val" style="margin-left:28px;">${scoutMasked && scoutLvl === 1 ? "約" : ""}${scoutMasked ? scoutShownSpeed(p) : p.maxSpeed} km/h</span></div>`;
+              : `<div class="pi-row"><span class="lbl">球速</span><span class="pi-val" style="margin-left:24px;">${scoutMasked && scoutLvl === 1 ? "約" : ""}${scoutMasked ? scoutShownSpeed(p) : p.maxSpeed}&nbsp;km/h</span></div>`;
             const role = pitchRoleOf(p);
             const apt = scoutMasked
               ? { SP: "？", RP: "？", CL: "？" }
@@ -6623,6 +6628,7 @@
             })()}
           `;
           document.getElementById("player-modal").classList.add("open");
+          body.scrollTop = 0;
         } catch (err) {
           console.error("openPlayerCard error:", err);
         }
@@ -7047,7 +7053,9 @@
         }
 
         if (key === "trade") {
-          const open = getWeekStage(state.week).code === "REGULAR" && state.regularGames < 100;
+          const tradeStage = getWeekStage(state.week).code;
+          const open = tradeStage === "REGULAR" && state.regularGames < 100;
+          const tradeClosedTxt = tradeStage === "SPRING" ? "尚未開市（例行賽開打後開放）" : (state.regularGames >= 100 ? "已過第100場大限" : "休市中（例行賽期間開放）");
           // 已選球員若已不在可交易名單（交易成交／名單變動／移入育成）自動清除
           tradeSelMy = tradeSelMy.filter(id => tradePoolOf("SEAGULLS").some(p => p.id === id));
           tradeSelTheir = tradeSelTheir.filter(id => tradePoolOf(tradePartnerId).some(p => p.id === id));
@@ -7056,7 +7064,7 @@
             <div class="card-box">
               <div class="row-between">
                 <span style="font-weight:900;color:#fbbf24;">🤝 球員與金錢交易提案</span>
-                <span style="color:${open ? "#34d399" : "#fb7185"};font-weight:900;">${open ? `開放中（大限前剩 ${100 - state.regularGames} 場）` : "已過第100場大限"}</span>
+                <span style="color:${open ? "#34d399" : "#fb7185"};font-weight:900;">${open ? `開放中（大限前剩 ${100 - state.regularGames} 場）` : tradeClosedTxt}</span>
               </div>
               <select class="select-dark" id="sel-trade-team">
                 ${TEAMS_CONFIG.filter(t => !t.isUser).map(t => `<option value="${t.id}" ${t.id === tradePartnerId ? "selected" : ""}>交易對象：${esc(t.name)}</option>`).join("")}
@@ -7220,8 +7228,8 @@ draftHtml = `
 </div>
 <div style="font-size:10.5px;color:#94a3b8;">指名順序（戰績墊底先選・逐輪同順序）：${esc(orderNames)}</div>
 ${ev.done? `<div style="font-size:11px;color:#6ee7b7;font-weight:800;">選秀結束！未獲指名的 ${state.draftPool.length} 名球員將續留下一年度選秀池。</div>`
-: isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到指名！在下方完整名單點「指名」登錄正式名單（${state.teams.SEAGULLS.roster.length}/60），或「指名入育成」放入育成培訓名單（${devListOf("SEAGULLS").length}/${DEV_LIMIT}，不占正式名額；正式滿額時指名自動入育成）。未調查者數據仍是概略值。</div>`
-: `<div style="font-size:11px;color:#cbd5e1;">目前由選擇中…</div>
+: isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到${esc(state.teams.SEAGULLS.name)}指名！在下方完整名單點「指名」登錄正式名單（${state.teams.SEAGULLS.roster.length}/60），或「指名入育成」放入育成培訓名單（${devListOf("SEAGULLS").length}/${DEV_LIMIT}，不占正式名額；正式滿額時指名自動入育成）。未調查者數據仍是概略值。</div>`
+: `<div style="font-size:11px;color:#cbd5e1;">目前由${esc(curTeamId && state.teams[curTeamId] ? state.teams[curTeamId].name : "他隊")}選擇中…</div>
 <div style="display:flex;gap:6px;">
 <button type="button" class="btn-action btn-green" style="flex:1;" data-draft-next="1">▶ 揭曉下一指名</button>
 <button type="button" class="btn-action btn-gold" style="flex:1;" data-draft-ff="1">⏩ 快速進行到我的指名</button>
@@ -7819,7 +7827,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
 
           if (e.target.closest("#btn-send-trade")) {
             if (getWeekStage(state.week).code !== "REGULAR" || state.regularGames >= 100) {
-              showToast("⚠️ 已過第 100 場交易大限！");
+              showToast(state.regularGames >= 100 ? "⚠️ 已過第 100 場交易大限！" : (getWeekStage(state.week).code === "SPRING" ? "⚠️ 交易尚未開市，例行賽開打後開放！" : "⚠️ 目前休市，交易於例行賽期間開放！"));
               return;
             }
             if (100 - state.regularGames < 5) {
@@ -7863,7 +7871,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             const fid = signFor.getAttribute("data-sign-for");
             const me = state.teams.SEAGULLS;
             if (me.roster.filter(p => p.isForeign).length >= 4) { showToast("⚠️ 外籍洋將已達 4 人上限！"); return; }
-            if (me.roster.length >= 60) { showToast("⚠️ 球團已達 60 人上限！"); return; }
+            if (me.roster.length >= 60) { showToast("⚠️ 球團已達 60 人上限！請先將球員移入育成名單或釋出騰出名額，再簽洋將。"); return; }
             const p = state.foreignPool100.find(x => x.id === fid);
             if (p && p.team === "FOREIGN_POOL") {
               p.team = "SEAGULLS";
