@@ -5514,6 +5514,7 @@
       let townArtUrl = "";
       let townArtReady = false;
       let townArtLoadStarted = false;
+      let stadiumArt = null; // v32: 六隊 AI 球場底圖（assets.js 背景載入）
       // hit=[left,top,width,height] 為圖上建築邊界（百分比）；plate=[cx,cy] 為名牌中心（百分比，刻意錯位避免重疊）。
       const TOWN_ART_LAYOUT = {
         schedule:   { hit: [31.8, 23.5, 36.3, 39.2], plate: [50.0, 63.8], plateW: 26.0, z: 1 },
@@ -5539,7 +5540,10 @@
           sc.onload = () => {
             try {
               const url = window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.town;
-              // v29: 比賽球場改六隊程序生成主題球場，不再載入單一 AI 球場圖
+              // v32: 六隊 AI 主題球場底圖（v28 寫實風格）；未到齊前維持程序 SVG
+              stadiumArt = (window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.fields) || null;
+              const curStadium = document.getElementById("live-field")?.dataset.stadium;
+              if (stadiumArt && curStadium) applyLiveStadium({ id: curStadium });
               if (!url) return;
               const img = new Image();
               img.onload = () => {
@@ -7799,15 +7803,21 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       function applyLiveStadium(homeTeam) {
         const svg = document.getElementById("live-field-bg");
         const img = document.getElementById("live-field-img");
-        if (img) img.hidden = true;
         if (!svg || !homeTeam) return null;
         const id = LIVE_STADIUMS[homeTeam.id] ? homeTeam.id : "SEAGULLS";
         if (svg.dataset.stadium !== id) {
           svg.innerHTML = stadiumSvg(id);
           svg.dataset.stadium = id;
         }
+        // v32: AI 寫實球場圖優先（v28 風格），程序 SVG 作載入前/失敗備援
+        const artUrl = stadiumArt && stadiumArt[id];
+        if (img && artUrl) {
+          if (img.dataset.stadium !== id) { img.src = artUrl; img.dataset.stadium = id; }
+          img.hidden = false;
+          img.onerror = () => { img.hidden = true; };
+        } else if (img) img.hidden = true;
         const field = document.getElementById("live-field");
-        if (field) field.dataset.stadium = id;
+        if (field) { field.dataset.stadium = id; field.dataset.art = (img && !img.hidden) ? "ai" : "svg"; }
         return LIVE_STADIUMS[id];
       }
       const LIVE_INFIELD_ZONES = [
@@ -8369,7 +8379,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         document.getElementById("live-result").innerHTML = "";
         document.getElementById("live-controls").style.display = "";
         const stadium = applyLiveStadium(ctx.sides.home.team);
-        document.getElementById("live-matchup").textContent = `${ctx.sides.away.team.short} vs ${ctx.sides.home.team.short}${stadium ? "・" + stadium.icon + stadium.name : ""}}`;
+        document.getElementById("live-matchup").textContent = `${ctx.sides.away.team.short} vs ${ctx.sides.home.team.short}${stadium ? "・" + stadium.icon + stadium.name : ""}`;
         document.getElementById("live-pbp").innerHTML = "";
         document.getElementById("live-field").classList.toggle("noanim", !liveAnimOn());
         liveEls.clear();
