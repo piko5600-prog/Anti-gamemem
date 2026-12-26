@@ -3059,6 +3059,7 @@
           farmLeague: defaultFarmLeague(1),
           pendingTrades: [],
           playoffs: null,
+          half1Snapshot: null, // v51 上半季(前65場)戰績快照
           scouting: { currentMonthKey: "1-1", pendingRegion: null, reports: [] },
           draftEvent: null,
           offseasonNegotiations: {
@@ -5411,6 +5412,7 @@
             }
 
             state.regularGames += 1;
+            maybeSnapshotHalf1(); // v51
             played += 1;
             lastOpp = opp.name;
             lastUserRuns = userRuns;
@@ -5712,6 +5714,7 @@
           if (!state.playoffs) initPlayoffs();
           stepPlayoffs();
         } else if (state.week === 35) {
+          if (state.playoffs && !state.playoffs.champ) simPlayoffsAll(); // v51 選秀前結算季後賽
           const cnt = graduateU18();
           generateDraftClass(18);
           initDraftEvent();
@@ -5748,46 +5751,202 @@
         });
       }
 
-      function initPlayoffs() {
-        const s = getStandings();
-        state.playoffs = {
-          s1: s[0].id, s2: s[1].id, s3: s[2].id,
-          wc2: 0, wc3: 0, wcWin: null,
-          ts1: 0, tsc: 0, champ: null
-        };
+      // ==================== v51 季後賽（中職現行制度） ====================
+      // 130場分上下半季各65場。半季冠軍不同隊：全年勝率較高者直進台灣大賽(5主場,2-2-3)，
+      // 較低者帶1勝打季後挑戰賽(四戰三勝,主場1-1-2)對外卡(非半季冠軍全年最佳)。
+      // 同隊包辦：全年2、3名打五戰三勝挑戰賽(第2名主場2-2-1)，包辦隊台灣大賽先帶1勝、4主場(2-2-2)。
+      function halfRecords() {
+        const snap = state.half1Snapshot;
+        const h1 = {}, h2 = {};
+        Object.values(state.teams).forEach(t => {
+          const a = snap && snap[t.id] ? snap[t.id] : { w: Math.round(t.wins / 2), l: Math.round(t.losses / 2) };
+          h1[t.id] = { w: a.w, l: a.l };
+          h2[t.id] = { w: Math.max(0, t.wins - a.w), l: Math.max(0, t.losses - a.l) };
+        });
+        return { h1, h2, estimated: !snap };
       }
-
-      function stepPlayoffs() {
+      function halfChampOf(rec) {
+        return Object.keys(rec).sort((x, y) => {
+          const px = rec[x].w / Math.max(1, rec[x].w + rec[x].l);
+          const py = rec[y].w / Math.max(1, rec[y].w + rec[y].l);
+          if (py !== px) return py - px;
+          const fx = state.teams[x], fy = state.teams[y];
+          const fpx = fx.wins / Math.max(1, fx.wins + fx.losses);
+          const fpy = fy.wins / Math.max(1, fy.wins + fy.losses);
+          if (fpy !== fpx) return fpy - fpx;
+          return rec[y].w - rec[x].w;
+        })[0];
+      }
+      function maybeSnapshotHalf1() {
+        if (state.regularGames !== 65 || state.half1Snapshot) return;
+        state.half1Snapshot = {};
+        Object.values(state.teams).forEach(t => { state.half1Snapshot[t.id] = { w: t.wins, l: t.losses }; });
+        const c = halfChampOf(state.half1Snapshot);
+        logNews(`🏅 【上半季冠軍】前65場結束，【${state.teams[c].name}】奪上半季冠軍，取得季後賽資格！下半季65場開打。`);
+      }
+      function initPlayoffs() {
+        if (state.playoffs && state.playoffs.v51) return;
+        const full = getStandings();
+        const { h1, h2, estimated } = halfRecords();
+        const h1Champ = halfChampOf(h1), h2Champ = halfChampOf(h2);
+        const pct = id => { const t = state.teams[id]; return t.wins / Math.max(1, t.wins + t.losses); };
+        let po;
+        if (h1Champ !== h2Champ) {
+          const direct = pct(h1Champ) >= pct(h2Champ) ? h1Champ : h2Champ;
+          const chalChamp = direct === h1Champ ? h2Champ : h1Champ;
+          const wildcard = full.find(t => t.id !== h1Champ && t.id !== h2Champ).id;
+          po = { v51: true, mode: "split", h1Champ, h2Champ, estimated, direct,
+            chalA: chalChamp, chalB: wildcard, chalGiftA: 1,
+            chalPattern: ["A", "B", "A", "A"], tsPattern: ["D", "D", "C", "C", "D", "D", "D"], tsGiftD: 0 };
+        } else {
+          po = { v51: true, mode: "sweep", h1Champ, h2Champ, estimated, direct: h1Champ,
+            chalA: full[1].id, chalB: full[2].id, chalGiftA: 0,
+            chalPattern: ["A", "A", "B", "B", "A"], tsPattern: ["D", "D", "C", "C", "D", "D"], tsGiftD: 1 };
+        }
+        po.stage = "challenge"; po.games = [];
+        po.chalWins = { A: po.chalGiftA, B: 0 }; po.chalWin = null;
+        po.tsWins = { D: po.tsGiftD, C: 0 }; po.champ = null; po.settled = false;
+        // 舊欄位相容
+        po.s1 = po.direct; po.s2 = po.chalA; po.s3 = po.chalB;
+        po.wc2 = po.chalWins.A; po.wc3 = 0; po.wcWin = null; po.ts1 = po.tsWins.D; po.tsc = 0;
+        state.playoffs = po;
+        try { autoSaveNow(); } catch (_e) {}
+        logNews(po.mode === "split"
+          ? `🏆 【季後賽對戰確定】上半季冠軍【${state.teams[h1Champ].name}】、下半季冠軍【${state.teams[h2Champ].name}】；【${state.teams[po.direct].name}】全年勝率較高直進台灣大賽，【${state.teams[po.chalA].name}】帶1勝打季後挑戰賽對外卡【${state.teams[po.chalB].name}】。`
+          : `🏆 【季後賽對戰確定】【${state.teams[h1Champ].name}】包辦上下半季冠軍直進台灣大賽並先帶1勝；全年第2【${state.teams[po.chalA].name}】與第3【${state.teams[po.chalB].name}】打五戰三勝季後挑戰賽。`);
+      }
+      function playoffNextGame() {
         const po = state.playoffs;
-        if (!po) return;
-        if (state.week === 32 && !po.wcWin) {
-          while (po.wc2 < 3 && po.wc3 < 3) {
-            const t2 = state.teams[po.s2], t3 = state.teams[po.s3];
-            const r = playMatch(t2, t3, false);
-            if (r.homeWon) po.wc2 += 1; else po.wc3 += 1;
-            if (t2.isUser || t3.isUser) settleUserGame((t2.isUser && r.homeWon) || (t3.isUser && !r.homeWon), "", true);
+        if (!po || !po.v51 || po.champ) return null;
+        if (po.stage === "challenge") {
+          const g = po.games.filter(x => x.stage === "challenge").length;
+          const homeKey = po.chalPattern[Math.min(g, po.chalPattern.length - 1)];
+          const homeId = homeKey === "A" ? po.chalA : po.chalB;
+          const awayId = homeKey === "A" ? po.chalB : po.chalA;
+          return { stage: "challenge", g: g + 1, homeId, awayId,
+            label: `季後挑戰賽 G${g + 1}（${state.teams[po.chalA].short} ${po.chalWins.A} : ${po.chalWins.B} ${state.teams[po.chalB].short}，先搶3勝）` };
+        }
+        const g = po.games.filter(x => x.stage === "taiwan").length;
+        const homeKey = po.tsPattern[Math.min(g, po.tsPattern.length - 1)];
+        const homeId = homeKey === "D" ? po.direct : po.chalWin;
+        const awayId = homeKey === "D" ? po.chalWin : po.direct;
+        return { stage: "taiwan", g: g + 1, homeId, awayId,
+          label: `台灣大賽 G${g + 1}（${state.teams[po.direct].short} ${po.tsWins.D} : ${po.tsWins.C} ${state.teams[po.chalWin].short}，先搶4勝）` };
+      }
+      function settlePlayoffUserGame(won, isHome, oppName) {
+        const mult = getRevenueMults();
+        if (isHome) {
+          pushLedger("ticket", Math.round(260 * (mult.ticketPct / 100)), `季後賽主場對${oppName}門票收入`);
+          pushLedger("merch", Math.round(160 * (mult.merchPct / 100)), `季後賽主場對${oppName}商品收入`);
+        } else {
+          pushLedger("merch", Math.round(80 * (mult.merchPct / 100)), `季後賽作客對${oppName}商品分潤`);
+        }
+        state.reputation = Math.max(0, Math.min(100, state.reputation + (won ? 1 : 0)));
+      }
+      function commitPlayoffResult(homeId, awayId, homeRuns, awayRuns) {
+        const po = state.playoffs; if (!po || po.champ) return;
+        const nx = playoffNextGame(); if (!nx) return;
+        const winnerId = homeRuns > awayRuns ? homeId : awayId;
+        po.games.push({ stage: nx.stage, g: nx.g, home: homeId, away: awayId, hr: homeRuns, ar: awayRuns, winner: winnerId });
+        if (homeId === "SEAGULLS" || awayId === "SEAGULLS") {
+          settlePlayoffUserGame(winnerId === "SEAGULLS", homeId === "SEAGULLS",
+            state.teams[homeId === "SEAGULLS" ? awayId : homeId].name);
+        }
+        const stageName = nx.stage === "challenge" ? "季後挑戰賽" : "台灣大賽";
+        logNews(`🔥 【${stageName} G${nx.g}】${state.teams[awayId].name} ${awayRuns} : ${homeRuns} ${state.teams[homeId].name}，【${state.teams[winnerId].name}】獲勝。`);
+        if (nx.stage === "challenge") {
+          if (winnerId === po.chalA) po.chalWins.A += 1; else po.chalWins.B += 1;
+          po.wc2 = po.chalWins.A; po.wc3 = po.chalWins.B;
+          if (po.chalWins.A >= 3 || po.chalWins.B >= 3) {
+            po.chalWin = po.chalWins.A >= 3 ? po.chalA : po.chalB;
+            po.wcWin = po.chalWin; po.stage = "taiwan";
+            const loser = po.chalWin === po.chalA ? po.chalB : po.chalA;
+            logNews(`🎉 【季後挑戰賽】${state.teams[po.chalA].name} ${po.chalWins.A} : ${po.chalWins.B} ${state.teams[po.chalB].name}，【${state.teams[po.chalWin].name}】晉級台灣大賽對【${state.teams[po.direct].name}】！`);
+            if (loser === "SEAGULLS") { state.reputation = Math.min(100, state.reputation + 1); pushLedger("otherRev", 200, "🏆 季後挑戰賽獎金"); }
           }
-          po.wcWin = po.wc2 >= 3 ? po.s2 : po.s3;
-          logNews(`🔥 【季後挑戰賽】【${state.teams[po.wcWin].name}】晉級台灣總冠軍賽！`);
-        } else if ((state.week === 33 || state.week === 34) && po.wcWin && !po.champ) {
-          while (po.ts1 < 4 && po.tsc < 4) {
-            const t1 = state.teams[po.s1], tc = state.teams[po.wcWin];
-            const r = playMatch(t1, tc, false);
-            if (r.homeWon) po.ts1 += 1; else po.tsc += 1;
-            if (t1.isUser || tc.isUser) settleUserGame((t1.isUser && r.homeWon) || (tc.isUser && !r.homeWon), "", true);
-          }
-          po.champ = po.ts1 >= 4 ? po.s1 : po.wcWin;
-          const ct = state.teams[po.champ];
-          if (ct.isUser) {
-            state.championships += 1;
-            state.reputation = Math.min(100, state.reputation + 8);
-            pushLedger("merch", 850, "🏆 總冠軍封王遊行與周邊搶購紅利");
-            pushLedger("otherRev", 1200, "🏆 年度總冠軍聯盟獎金");
-            logNews(`👑 【總冠軍封王！】港都海鷗勇奪第 ${state.season} 季總冠軍！`);
-          } else {
-            logNews(`🏆 【總冠軍出爐】恭喜【${ct.name}】奪得第 ${state.season} 季總冠軍！`);
+        } else {
+          if (winnerId === po.direct) po.tsWins.D += 1; else po.tsWins.C += 1;
+          po.ts1 = po.tsWins.D; po.tsc = po.tsWins.C;
+          if (po.tsWins.D >= 4 || po.tsWins.C >= 4) {
+            po.champ = po.tsWins.D >= 4 ? po.direct : po.chalWin;
+            po.stage = "done";
+            settlePlayoffChampion();
           }
         }
+        renderAll();
+      }
+      function settlePlayoffChampion() {
+        const po = state.playoffs;
+        if (!po || !po.champ || po.settled) return;
+        po.settled = true;
+        const ct = state.teams[po.champ];
+        const runnerUp = po.champ === po.direct ? po.chalWin : po.direct;
+        if (ct.isUser) {
+          state.championships += 1;
+          state.reputation = Math.min(100, state.reputation + 8);
+          pushLedger("merch", 850, "🏆 總冠軍封王遊行與周邊搶購紅利");
+          pushLedger("otherRev", 1200, "🏆 台灣大賽總冠軍聯盟獎金");
+          logNews(`👑 【台灣大賽封王！】港都海鷗以 ${Math.max(po.tsWins.D, po.tsWins.C)} : ${Math.min(po.tsWins.D, po.tsWins.C)} 勇奪第 ${state.season} 季總冠軍！`);
+        } else {
+          logNews(`🏆 【台灣大賽總冠軍出爐】恭喜【${ct.name}】以 ${Math.max(po.tsWins.D, po.tsWins.C)} : ${Math.min(po.tsWins.D, po.tsWins.C)} 奪得第 ${state.season} 季總冠軍！`);
+          if (runnerUp === "SEAGULLS") {
+            state.reputation = Math.min(100, state.reputation + 3);
+            pushLedger("otherRev", 500, "🏆 台灣大賽亞軍獎金");
+          }
+        }
+      }
+      function simPlayoffGame() {
+        if (!state.playoffs) initPlayoffs();
+        const nx = playoffNextGame();
+        if (!nx) { showToast("🏆 本季季後賽已結束。"); return; }
+        const r = playMatch(state.teams[nx.homeId], state.teams[nx.awayId], false);
+        commitPlayoffResult(nx.homeId, nx.awayId, r.homeRuns, r.awayRuns);
+      }
+      function simPlayoffsAll() {
+        if (!state.playoffs) initPlayoffs();
+        let guard = 0;
+        while (state.playoffs && !state.playoffs.champ && guard++ < 12) simPlayoffGame();
+      }
+      function startLivePlayoffGame() {
+        if (!state || liveCtx) return;
+        if (!state.playoffs) initPlayoffs();
+        const nx = playoffNextGame();
+        if (!nx) { showToast("🏆 本季季後賽已結束。"); return; }
+        if (!CheerBGM.unlocked) CheerBGM.unlock();
+        const ctx = buildLiveContext(state.teams[nx.homeId], state.teams[nx.awayId], { mode: "playoff", label: nx.label });
+        if (!ctx) { showToast("⚠️ 實況陣容建立失敗，改以快速模擬進行。"); simPlayoffGame(); return; }
+        ctx.playoffNext = nx;
+        closeModule();
+        runLiveGame(ctx, () => { renderAll(); });
+      }
+      function stepPlayoffs() {
+        // v51：季後賽逐場進行（實況/快速模擬按鈕），推進週次不再自動打完整個系列；
+        // 選秀週(W35)前若未打完由 advanceNonRegularWeek 強制快速模擬結算。
+        if (!state.playoffs) initPlayoffs();
+      }
+      function playoffBracketHtml() {
+        if (!state.playoffs && state.regularGames >= 130 && state.week >= 32 && state.week <= 34) initPlayoffs();
+        const po = state.playoffs;
+        if (!po) return "";
+        if (!po.v51) return `<div class="card-box" style="border-color:#f59e0b;"><div style="font-weight:900;color:#fbbf24;">🏆 季後賽對戰樹</div><div>舊存檔季後賽進行中，推進週次完成。</div></div>`;
+        const nm = id => esc(state.teams[id].name);
+        const nx = playoffNextGame();
+        const gameRows = po.games.map(g => `<div style="font-size:11px;color:#cbd5e1;">${g.stage === "challenge" ? "挑戰賽" : "台灣大賽"} G${g.g}：${nm(g.away)} ${g.ar} : ${g.hr} ${nm(g.home)}（${nm(g.winner)}勝）</div>`).join("");
+        return `
+          <div class="card-box" style="border-color:#f59e0b;">
+            <div style="font-weight:900;color:#fbbf24;">🏆 季後賽（中職現行制度）</div>
+            <div style="font-size:11px;color:#94a3b8;">130場分上下半季各65場${po.estimated ? "（舊存檔半季戰績以全年估算）" : ""}。上半季冠軍【${nm(po.h1Champ)}】・下半季冠軍【${nm(po.h2Champ)}】</div>
+            <div>季後挑戰賽（${po.mode === "split" ? "四戰三勝・半季冠軍先帶1勝・主場1-1-2" : "五戰三勝・全年第2主場2-2-1"}）：${nm(po.chalA)} <b style="color:#fde047;">${po.chalWins.A}</b> : <b style="color:#fde047;">${po.chalWins.B}</b> ${nm(po.chalB)}${po.chalWin ? ` → 【${nm(po.chalWin)}】晉級` : ""}</div>
+            <div>台灣大賽（七戰四勝${po.mode === "split" ? "・直進隊5主場2-2-3" : "・包辦隊先帶1勝・4主場2-2-2"}）：${nm(po.direct)} <b style="color:#fde047;">${po.tsWins.D}</b> : <b style="color:#fde047;">${po.tsWins.C}</b> ${po.chalWin ? nm(po.chalWin) : "挑戰賽勝隊"}</div>
+            ${gameRows}
+            ${po.champ ? `<div style="color:#34d399;font-weight:900;">👑 年度總冠軍：${nm(po.champ)}</div>` : `
+            <div style="font-size:11.5px;color:#fbbf24;font-weight:800;">下一場：${esc(nx.label)}<br>${nm(nx.awayId)} 作客 vs ${nm(nx.homeId)} 主場</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn-action btn-sm" style="background:#7c3aed;color:#fff;flex:1;" id="btn-po-live">📺 實況下一場</button>
+              <button type="button" class="btn-action btn-sm btn-green" style="flex:1;" id="btn-po-sim1">▶ 快速模擬1場</button>
+              <button type="button" class="btn-action btn-sm btn-gold" style="flex:1;" id="btn-po-simall">⏩ 模擬至封王</button>
+            </div>`}
+          </div>`;
       }
 
       function graduateU18() {
@@ -5866,6 +6025,7 @@
         state.winStreak = 0;
         state.starFeverGames = 0;
         state.playoffs = null;
+        state.half1Snapshot = null; // v51
         state.inSeasonTraining = [];
         const cheerSys = ensureCheerSystem();
         cheerSys.pendingWeekWins = 0;
@@ -6662,7 +6822,8 @@
         if (st.code === "PLAYOFFS") {
           const po = state.playoffs;
           if (po && po.champ) return { mod: "schedule", text: `🏆 本季總冠軍：${state.teams[po.champ].name}${po.champ === "SEAGULLS" ? "——我們封王了！" : ""}` };
-          if (po && po.wcWin) return { mod: "schedule", text: `🏆 總冠軍賽：${state.teams[po.s1].name} vs ${state.teams[po.wcWin].name}（${po.ts1} : ${po.tsc}）` };
+          if (po && po.v51) { const nx = playoffNextGame(); if (nx) return { mod: "schedule", text: `🏆 ${nx.label}・${state.teams[nx.awayId].short}作客${state.teams[nx.homeId].short}（賽程頁實況/模擬）` }; }
+          if (po && po.wcWin) return { mod: "schedule", text: `🏆 台灣大賽：${state.teams[po.s1].name} vs ${state.teams[po.wcWin].name}（${po.ts1} : ${po.tsc}）` };
           if (po) return { mod: "schedule", text: `🏆 季後挑戰賽：${state.teams[po.s2].name} vs ${state.teams[po.s3].name}（先搶 3 勝）` };
           return { mod: "schedule", text: "🏆 季後賽即將開打" };
         }
@@ -7590,7 +7751,7 @@
                 const pct = (t.wins / Math.max(1, t.wins + t.losses)).toFixed(3);
                 return `
                   <div class="row-between" style="padding:6px 8px;border-radius:8px;background:${t.isUser?"rgba(14,165,233,0.18)":"#0f1d30"};border:1px solid ${t.isUser?"#38bdf8":"#1e293b"};">
-                    <span><b style="color:${i<3?"#fbbf24":"#94a3b8"};margin-right:6px;">#${i+1}</b><b>${esc(t.name)}</b></span>
+                    <span><b style="color:${i<3?"#fbbf24":"#94a3b8"};margin-right:6px;">#${i+1}</b><b>${esc(t.name)}</b>${po && po.v51 && po.h1Champ===t.id ? ' <span style="color:#fbbf24;font-size:10px;">🏅上半季冠軍</span>' : ""}${po && po.v51 && po.h2Champ===t.id ? ' <span style="color:#fbbf24;font-size:10px;">🏅下半季冠軍</span>' : ""}</span>
                     <span>${t.wins}勝 ${t.losses}敗 <b style="color:#fde047;">(${pct})</b></span>
                   </div>
                 `;
@@ -7605,14 +7766,7 @@
 
             ${renderFarmLeagueCard()}
 
-            ${po ? `
-              <div class="card-box" style="border-color:#f59e0b;">
-                <div style="font-weight:900;color:#fbbf24;">🏆 季後賽對戰樹</div>
-                <div>挑戰賽（5戰3勝）：${esc(state.teams[po.s2].name)} (${po.wc2}) vs ${esc(state.teams[po.s3].name)} (${po.wc3})</div>
-                <div>總冠軍賽（7戰4勝）：${esc(state.teams[po.s1].name)} (${po.ts1}) vs ${po.wcWin ? esc(state.teams[po.wcWin].name) : "待定"} (${po.tsc})</div>
-                ${po.champ ? `<div style="color:#34d399;font-weight:900;">👑 年度總冠軍：${esc(state.teams[po.champ].name)}</div>` : ""}
-              </div>
-            ` : ""}
+            ${playoffBracketHtml()}
 
             <div class="card-box">
               <div style="font-weight:900;color:#cbd5e1;">📰 近期球團戰報</div>
@@ -8482,7 +8636,10 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
 
           if (e.target.closest("#mod-sim-1")) { advanceGames(1); return; }
           if (e.target.closest("#mod-sim-5")) { advanceGames(5); return; }
-          if (e.target.closest("#mod-live-1")) { closeModal(); startLiveRegularGame(); return; }
+          if (e.target.closest("#mod-live-1")) { closeModule(); startLiveRegularGame(); return; }
+          if (e.target.closest("#btn-po-live")) { startLivePlayoffGame(); return; }
+          if (e.target.closest("#btn-po-sim1")) { simPlayoffGame(); return; }
+          if (e.target.closest("#btn-po-simall")) { simPlayoffsAll(); return; }
 
           const focusNow = document.getElementById("sel-train-focus")?.value;
           if (focusNow) trainFocusSel = focusNow;
@@ -9693,6 +9850,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           else { state.teams[o2.id].wins += 1; state.teams[o1.id].losses += 1; }
         }
         state.regularGames += 1;
+        maybeSnapshotHalf1(); // v51
         settleUserGame(userWon, oppTeam.name, isHome);
         if (state.regularGames % 10 === 0 && state.inSeasonTraining.length > 0) finishInSeasonTraining();
         if (state.regularGames === 100) logNews("⏰ 【第 100 場交易大限】例行賽已達第 100 場，本季球員交易正式截止！");
@@ -9772,6 +9930,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         livePbp(`🏁 比賽結束：${ctx.sides.away.team.name} ${res.awayRuns} : ${res.homeRuns} ${ctx.sides.home.team.name}`);
         renderLiveAll(ctx);
         if (ctx.mode === "regular") commitLiveRegular(ctx, res);
+        else if (ctx.mode === "playoff" && ctx.playoffNext) commitPlayoffResult(ctx.playoffNext.homeId, ctx.playoffNext.awayId, res.homeRuns, res.awayRuns);
         showLiveResult(ctx, res);
         liveCtx = null;
       }
@@ -9987,7 +10146,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           <div class="live-final-score">${esc(ctx.sides.away.team.name)} ${res.awayRuns} : ${res.homeRuns} ${esc(ctx.sides.home.team.name)}</div>
           <div class="live-final-win">${userWonLive ? "🎉 " : ""}${esc(winner.name)} 獲勝${ctx.tiebreak ? "（延長平手・安打數判定）" : ""}</div>
           ${liveLinescoreHtml(ctx)}
-          <div class="live-final-note">${ctx.mode === "regular" ? "✅ 本場已正式結算：戰績、球員成績與排名只更新一次。" : "✅ 實況結果即為本場正式結果。"}</div>
+          <div class="live-final-note">${ctx.mode === "regular" ? "✅ 本場已正式結算：戰績、球員成績與排名只更新一次。" : ctx.mode === "playoff" ? "✅ 季後賽本場已結算：系列賽勝場已更新（不計入例行賽成績）。" : "✅ 實況結果即為本場正式結果。"}</div>
           <button type="button" class="live-cbtn" id="btn-live-done" style="width:100%;padding:12px;">✔ 完成並返回</button>`;
         box.style.display = "";
         const cb = ctx.onDone;
