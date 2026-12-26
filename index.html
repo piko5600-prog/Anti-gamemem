@@ -1721,6 +1721,297 @@
             p.careerStats[k] = Number(p.stats[k]) || 0;
           });
         }
+        ensureGrowthFields(p);
+      }
+
+      // ==================== v36：球員成長（年齡曲線／訓練／比賽成果） ====================
+      const ABILITY_LABELS = { contact: "巧打", power: "力量", speed: "走力", arm: "肩力", fielding: "守備", catching: "捕球", control: "控球", stamina: "耐力", maxSpeed: "球速" };
+      const TRAIN_FOCUS_LABELS = { speed: "⚡ 球速／走力強化", pitch: "🌀 變化球／打擊技巧", power: "💥 彈道長打／體能極限", subPos: "🛡️ 副守位／守備強化", clearRed: "✨ 消除赤特／心理強化" };
+      const TRAIN_FOCUS_KEYS = {
+        speed:   { fielder: ["speed", "contact"], pitcher: ["maxSpeed", "control"] },
+        pitch:   { fielder: ["contact", "speed"], pitcher: ["control", "stamina"] },
+        power:   { fielder: ["power", "contact"], pitcher: ["stamina", "maxSpeed"] },
+        subPos:  { fielder: ["fielding", "catching"], pitcher: ["fielding", "control"] },
+        clearRed:{ fielder: ["contact", "fielding"], pitcher: ["control", "stamina"] }
+      };
+      const TRAIN_WEEKLY_FEE = 2; // 萬／人／週（指派訓練項目後每週自動執行）
+      function abilityKeysOf(p) {
+        return p.isPitcher ? ["maxSpeed", "control", "stamina", "fielding"] : ["contact", "power", "speed", "arm", "fielding", "catching"];
+      }
+      function ensureGrowthFields(p) {
+        if (!p || typeof p !== "object") return;
+        if (!p.farmStats || typeof p.farmStats !== "object") p.farmStats = createEmptyStats();
+        else p.farmStats = { ...createEmptyStats(), ...p.farmStats };
+        if (!p.growthExp || typeof p.growthExp !== "object") p.growthExp = {};
+        if (!Array.isArray(p.growthLog)) p.growthLog = [];
+        if (!TRAIN_FOCUS_LABELS[p.trainPlan]) p.trainPlan = null;
+        if (!p.abilBase || typeof p.abilBase !== "object") {
+          p.abilBase = {};
+          abilityKeysOf(p).forEach(k => { p.abilBase[k] = Number(p[k]) || 0; });
+        }
+      }
+      function growthStageOf(p) {
+        const age = Number(p.age) || 25;
+        if (age <= 25) return { label: "成長期", icon: "🌱", desc: "能力隨年齡與出賽快速遞增" };
+        if (age <= 30) return { label: "巔峰期", icon: "🔥", desc: "能力維持高檔，靠訓練與好表現微幅提升" };
+        if (age <= 33) return { label: "緩降期", icon: "🍂", desc: "體能開始遞減，訓練可抵銷衰退" };
+        return { label: "衰退期", icon: "❄️", desc: "能力明顯遞減，訓練只能減緩下滑" };
+      }
+      function ageCurveRate(age) {
+        age = Number(age) || 25;
+        if (age <= 21) return 0.10;
+        if (age <= 23) return 0.08;
+        if (age <= 25) return 0.05;
+        if (age <= 27) return 0.035;
+        if (age <= 30) return 0.005;
+        if (age <= 32) return -0.04;
+        if (age <= 34) return -0.075;
+        return -0.11;
+      }
+      // 成長經驗累積：滿 ±1 點能力真實增減並留下紀錄（球員資訊看得到）
+      function applyGrowthExp(p, key, delta, reason) {
+        if (!p || p.isOB || !delta) return;
+        ensureGrowthFields(p);
+        p.growthExp[key] = (Number(p.growthExp[key]) || 0) + delta;
+        const cap = key === "maxSpeed" ? 165 : 97;
+        const floor = key === "maxSpeed" ? 120 : 28;
+        while (p.growthExp[key] >= 1 && (Number(p[key]) || 0) < cap) {
+          p.growthExp[key] -= 1;
+          p[key] = (Number(p[key]) || 0) + 1;
+          p.growthLog.unshift(`📈 ${ABILITY_LABELS[key] || key} ${p[key] - 1}→${p[key]}（${reason}）`);
+          if (key === "stamina") syncPitchRole(p);
+        }
+        while (p.growthExp[key] <= -1 && (Number(p[key]) || 0) > floor) {
+          p.growthExp[key] += 1;
+          p[key] = (Number(p[key]) || 0) - 1;
+          p.growthLog.unshift(`📉 ${ABILITY_LABELS[key] || key} ${p[key] + 1}→${p[key]}（${reason}）`);
+          if (key === "stamina") syncPitchRole(p);
+        }
+        if (p.growthExp[key] >= 1) p.growthExp[key] = 0.99;
+        if (p.growthExp[key] <= -1) p.growthExp[key] = -0.99;
+        if (p.growthLog.length > 10) p.growthLog.length = 10;
+      }
+      function seasonAbilityDelta(p) {
+        ensureGrowthFields(p);
+        return abilityKeysOf(p).map(k => ({ key: k, label: ABILITY_LABELS[k], now: Number(p[k]) || 0, delta: (Number(p[k]) || 0) - (Number(p.abilBase[k]) || 0) }));
+      }
+      // 比賽成果成長：打得好遞增、持續低迷遞減（年輕人吸收較快、老將較慢）
+      function perfGrowthBatter(p, ab, h, hr, rbi, scale) {
+        if (!p || p.isOB || !ab) return;
+        const age = Number(p.age) || 25;
+        const absorb = (age <= 25 ? 1.25 : age <= 30 ? 1 : 0.6) * (scale || 1);
+        const avg = h / ab;
+        applyGrowthExp(p, "contact", (avg - 0.26) * 0.55 * absorb, "比賽表現");
+        if (hr > 0) applyGrowthExp(p, "power", 0.09 * absorb, "比賽全壘打");
+        else if (h === 0) applyGrowthExp(p, "power", -0.015 * absorb, "比賽低迷");
+        if (rbi >= 2) applyGrowthExp(p, "contact", 0.03 * absorb, "比賽打點");
+      }
+      function perfGrowthPitcher(p, outs, er, so, scale) {
+        if (!p || p.isOB || !outs) return;
+        const age = Number(p.age) || 25;
+        const absorb = (age <= 25 ? 1.25 : age <= 30 ? 1 : 0.6) * (scale || 1);
+        const eraGame = er * 27 / outs;
+        applyGrowthExp(p, "control", (3.6 - eraGame) * 0.028 * absorb, "投球表現");
+        applyGrowthExp(p, "stamina", outs >= 18 ? 0.05 * absorb : outs <= 3 ? -0.01 : 0.015 * absorb, "投球局數");
+        if (so >= 6) applyGrowthExp(p, "maxSpeed", 0.04 * absorb, "三振表現");
+      }
+      // 每週成長結算：年齡曲線（全聯盟）＋指派訓練項目自動執行（我方收訓練費）
+      function processGrowthWeekly() {
+        const trLv = Math.max(1, Number(state.facilities.training) || 1);
+        let userTrainees = 0;
+        Object.values(state.teams).forEach(tm => {
+          const all = [...(tm.roster || []), ...devListOf(tm.id)].filter(p => p && !p.isOB);
+          all.forEach(p => {
+            ensureGrowthFields(p);
+            const age = Number(p.age) || 25;
+            const rate = ageCurveRate(age);
+            const weights = p.isPitcher
+              ? { maxSpeed: rate < 0 ? 0.7 : 0.35, control: 0.8, stamina: 0.9, fielding: 0.4 }
+              : { contact: 0.85, power: rate < 0 ? 0.55 : 0.9, speed: rate < 0 ? 1.25 : 0.7, arm: 0.4, fielding: 0.6, catching: 0.4 };
+            Object.keys(weights).forEach(k => {
+              applyGrowthExp(p, k, rate * weights[k] * (0.7 + Math.random() * 0.6), rate >= 0 ? "年齡成長" : "年齡衰退");
+            });
+            if (p.trainPlan && TRAIN_FOCUS_KEYS[p.trainPlan]) {
+              if (tm.id === "SEAGULLS") userTrainees += 1;
+              const base = age <= 25 ? 0.22 : age <= 30 ? 0.16 : age <= 33 ? 0.10 : 0.06;
+              const gain = base * (1 + (trLv - 1) * 0.08);
+              const keys = TRAIN_FOCUS_KEYS[p.trainPlan][p.isPitcher ? "pitcher" : "fielder"];
+              applyGrowthExp(p, keys[0], gain, "訓練：" + TRAIN_FOCUS_LABELS[p.trainPlan]);
+              applyGrowthExp(p, keys[1], gain * 0.55, "訓練：" + TRAIN_FOCUS_LABELS[p.trainPlan]);
+              if (p.trainPlan === "clearRed" && Array.isArray(p.abilities)) {
+                const ri = p.abilities.findIndex(a => a.type === "red");
+                if (ri !== -1 && Math.random() < 0.22) {
+                  const removed = p.abilities.splice(ri, 1)[0];
+                  p.growthLog.unshift(`✨ 消除赤特「${removed.name}」（訓練）`);
+                  if (tm.id === "SEAGULLS") logNews(`✨ 【訓練成果】【${p.name}】消除赤特「${removed.name}」！`);
+                }
+              }
+            }
+          });
+        });
+        if (userTrainees > 0) {
+          const fee = userTrainees * TRAIN_WEEKLY_FEE;
+          pushLedger("training", fee, `🏋️ 整批訓練費（${userTrainees} 人 × ${TRAIN_WEEKLY_FEE} 萬）`);
+        }
+      }
+
+      // ==================== v36：二軍聯賽（全年 60 場、總教練自動調配） ====================
+      const FARM_TOTAL_GAMES = 60;
+      function defaultFarmLeague(season) {
+        const standings = {};
+        TEAMS_CONFIG.forEach(t => { standings[t.id] = { w: 0, l: 0 }; });
+        return { season: season || 1, played: 0, total: FARM_TOTAL_GAMES, standings, results: [] };
+      }
+      function ensureFarmLeague() {
+        if (!state.farmLeague || typeof state.farmLeague !== "object" || !state.farmLeague.standings) {
+          state.farmLeague = defaultFarmLeague(state.season);
+        }
+        const fl = state.farmLeague;
+        TEAMS_CONFIG.forEach(t => {
+          if (!fl.standings[t.id]) fl.standings[t.id] = { w: 0, l: 0 };
+        });
+        fl.played = clampNum(Number(fl.played) || 0, 0, FARM_TOTAL_GAMES);
+        fl.total = FARM_TOTAL_GAMES;
+        if (!Array.isArray(fl.results)) fl.results = [];
+        return fl;
+      }
+      function farmPoolOf(team) {
+        const pool = [...(team.roster || []).filter(p => p.squad === "FARM" && !p.isOB), ...devListOf(team.id).filter(p => !p.isOB)];
+        return pool.length >= 10 ? pool : [...pool, ...(team.roster || []).filter(p => p.squad !== "FARM" && !p.isOB)];
+      }
+      // 二軍總教練調配：依 OVR 與出賽數輪替（好手多打、育成也有機會）
+      function farmCoachLineup(team) {
+        const pool = farmPoolOf(team);
+        pool.forEach(ensureGrowthFields);
+        const batters = pool.filter(p => !p.isPitcher)
+          .sort((a, b) => (playerOVR(b) - (b.farmStats.g || 0) * 1.6) - (playerOVR(a) - (a.farmStats.g || 0) * 1.6))
+          .slice(0, 9);
+        const pitchers = pool.filter(p => p.isPitcher)
+          .sort((a, b) => ((a.farmStats.g || 0) - (b.farmStats.g || 0)) || (playerOVR(b) - playerOVR(a)));
+        return { batters, starter: pitchers[0] || null, relievers: pitchers.slice(1, 4) };
+      }
+      function playFarmGame(home, away) {
+        const hl = farmCoachLineup(home), al = farmCoachLineup(away);
+        const powerOf = lu => {
+          const bs = lu.batters.length ? lu.batters.reduce((s, p) => s + playerOVR(p), 0) / lu.batters.length : 60;
+          const ps = lu.starter ? playerOVR(lu.starter) : 60;
+          return bs * 0.6 + ps * 0.4;
+        };
+        const diff = powerOf(hl) + 1.5 - powerOf(al);
+        const homeWon = Math.random() < clampNum(0.5 + diff * 0.02, 0.24, 0.76);
+        let homeRuns = randInt(1, 7), awayRuns = randInt(1, 7);
+        if (homeWon && homeRuns <= awayRuns) homeRuns = awayRuns + randInt(1, 3);
+        if (!homeWon && awayRuns <= homeRuns) awayRuns = homeRuns + randInt(1, 3);
+        const recordSide = (lu, runs, oppRuns, won) => {
+          let rem = runs;
+          lu.batters.forEach((p, idx) => {
+            const ab = idx < 5 ? randInt(3, 5) : randInt(3, 4);
+            const hitProb = clampNum((p.contact || 55) / 235, 0.14, 0.42);
+            let h = 0;
+            for (let b = 0; b < ab; b++) if (Math.random() < hitProb) h += 1;
+            const hr = h > 0 && rem > 0 && Math.random() < clampNum((p.power || 55) / 480, 0.02, 0.22) ? 1 : 0;
+            let rbi = 0;
+            if (hr) { rbi = Math.min(rem, randInt(1, 3)); rem -= rbi; }
+            else if (h > 0 && rem > 0 && Math.random() < 0.42) { rbi = 1; rem -= 1; }
+            const sb = h > 0 && Math.random() < clampNum((p.speed || 55) / 420, 0.01, 0.22) ? 1 : 0;
+            const fs = p.farmStats;
+            fs.g += 1; fs.ab += ab; fs.h += h; fs.hr += hr; fs.rbi += rbi; fs.sb += sb;
+            perfGrowthBatter(p, ab, h, hr, rbi, 0.8);
+          });
+          const staff = [lu.starter, ...lu.relievers].filter(Boolean);
+          if (staff.length) {
+            const sp = staff[0];
+            const spOuts = clampNum(randInt(13, 20) + Math.round(((sp.stamina || 60) - 62) * 0.2), 9, 24);
+            const used = [{ p: sp, outs: spOuts, er: Math.min(oppRuns, Math.round(oppRuns * spOuts / 27)), role: "SP" }];
+            let remOuts = 27 - spOuts, remEr = Math.max(0, oppRuns - used[0].er), ri = 1;
+            while (remOuts > 0) {
+              const rp = staff[Math.min(ri, staff.length - 1)];
+              const outs = ri >= staff.length - 1 ? remOuts : Math.min(randInt(3, 6), remOuts);
+              const er = outs === remOuts ? remEr : Math.min(remEr, Math.random() < 0.3 ? 1 : 0);
+              const exist = used.find(u => u.p === rp);
+              if (exist) { exist.outs += outs; exist.er += er; }
+              else used.push({ p: rp, outs, er, role: "RP" });
+              remOuts -= outs; remEr -= er; ri += 1;
+              if (ri > 8) break;
+            }
+            used.forEach((u, i) => {
+              const so = Math.max(0, Math.round((u.outs / 3) * clampNum(((u.p.maxSpeed || 145) - 135) * 0.055 + 0.35, 0.3, 1.45) + randInt(-1, 2)));
+              const fs = u.p.farmStats;
+              fs.g += 1; fs.outs += u.outs; fs.er += u.er; fs.so += so;
+              if (i === 0) { if (won) fs.w += 1; else fs.l += 1; }
+              else if (won && i === used.length - 1 && runs - oppRuns >= 1 && runs - oppRuns <= 3) fs.sv += 1;
+              perfGrowthPitcher(u.p, u.outs, u.er, so, 0.8);
+            });
+          }
+        };
+        recordSide(hl, homeRuns, awayRuns, homeWon);
+        recordSide(al, awayRuns, homeRuns, !homeWon);
+        const fl = ensureFarmLeague();
+        if (homeWon) { fl.standings[home.id].w += 1; fl.standings[away.id].l += 1; }
+        else { fl.standings[away.id].w += 1; fl.standings[home.id].l += 1; }
+        return { homeWon, homeRuns, awayRuns };
+      }
+      // 依一軍例行賽進度同步二軍場次（130 場 → 60 場，季後賽週補滿）
+      function syncFarmLeague() {
+        if (!state || !state.teams) return;
+        const fl = ensureFarmLeague();
+        let target = Math.floor(Math.min(130, Number(state.regularGames) || 0) / 130 * FARM_TOTAL_GAMES);
+        if (state.week >= 32) target = FARM_TOTAL_GAMES;
+        const others = TEAMS_CONFIG.filter(t => !t.isUser).map(t => t.id);
+        while (fl.played < target) {
+          const r = fl.played;
+          const oppId = others[r % others.length];
+          const isHome = r % 2 === 0;
+          const home = state.teams[isHome ? "SEAGULLS" : oppId];
+          const away = state.teams[isHome ? oppId : "SEAGULLS"];
+          const res = playFarmGame(home, away);
+          const us = isHome ? res.homeRuns : res.awayRuns;
+          const them = isHome ? res.awayRuns : res.homeRuns;
+          fl.results.unshift({ n: r + 1, opp: state.teams[oppId].name, home: isHome, us, them, won: us > them });
+          if (fl.results.length > 60) fl.results.length = 60;
+          const rest = others.filter(id => id !== oppId);
+          const rot = r % rest.length;
+          const order = [...rest.slice(rot), ...rest.slice(0, rot)];
+          playFarmGame(state.teams[order[0]], state.teams[order[1]]);
+          playFarmGame(state.teams[order[2]], state.teams[order[3]]);
+          fl.played += 1;
+          if (fl.played === FARM_TOTAL_GAMES) {
+            const mine = fl.standings.SEAGULLS;
+            logNews(`🌱 【二軍聯賽】全年 60 場落幕！港都海鷗二軍 ${mine.w} 勝 ${mine.l} 敗，二軍數據可於賽程頁查看、作為升一軍參考。`);
+          }
+        }
+      }
+      function farmLeadersHtml() {
+        const pool = farmPoolOf(state.teams.SEAGULLS);
+        const bats = pool.filter(p => !p.isPitcher && (p.farmStats.ab || 0) >= 10)
+          .sort((a, b) => (b.farmStats.h / b.farmStats.ab) - (a.farmStats.h / a.farmStats.ab)).slice(0, 5);
+        const pits = pool.filter(p => p.isPitcher && (p.farmStats.outs || 0) >= 15)
+          .sort((a, b) => Number(formatEra(a.farmStats.er, a.farmStats.outs)) - Number(formatEra(b.farmStats.er, b.farmStats.outs))).slice(0, 5);
+        const batRows = bats.length ? bats.map(p => `<div class="row-between" style="font-size:11px;"><span data-pcard="${p.id}" style="cursor:pointer;">${esc(p.name)}（${p.squad === "DEV" ? "育成" : "二軍"}・${p.age}歲・OVR ${playerOVR(p)}）</span><span>打率 ${formatAvg(p.farmStats.h, p.farmStats.ab)}・${p.farmStats.hr}轟・${p.farmStats.rbi}打點</span></div>`).join("") : `<div style="font-size:11px;color:#94a3b8;">二軍開打後產生打擊數據。</div>`;
+        const pitRows = pits.length ? pits.map(p => `<div class="row-between" style="font-size:11px;"><span data-pcard="${p.id}" style="cursor:pointer;">${esc(p.name)}（${p.squad === "DEV" ? "育成" : "二軍"}・${p.age}歲・OVR ${playerOVR(p)}）</span><span>ERA ${formatEra(p.farmStats.er, p.farmStats.outs)}・${p.farmStats.w}勝${p.farmStats.l}敗・${p.farmStats.so}K</span></div>`).join("") : `<div style="font-size:11px;color:#94a3b8;">二軍開打後產生投球數據。</div>`;
+        return `<div style="font-weight:900;color:#6ee7b7;margin-top:6px;">🏏 二軍打擊排行（升一軍參考）</div>${batRows}
+                <div style="font-weight:900;color:#7dd3fc;margin-top:6px;">🎯 二軍投手排行（升一軍參考）</div>${pitRows}`;
+      }
+      function renderFarmLeagueCard() {
+        const fl = ensureFarmLeague();
+        const rows = TEAMS_CONFIG.map(t => ({ t, ...fl.standings[t.id] }))
+          .sort((a, b) => (b.w - a.w) || (a.l - b.l));
+        const recent = fl.results.slice(0, 5);
+        return `
+            <div class="card-box" style="border-color:#34d399;">
+              <div class="row-between">
+                <span style="font-weight:900;color:#34d399;">🌱 二軍聯賽（全年 ${FARM_TOTAL_GAMES} 場・總教練自動調配二軍／育成出賽）</span>
+                <span style="color:#fbbf24;font-weight:900;">已賽 ${fl.played}/${FARM_TOTAL_GAMES}</span>
+              </div>
+              <div style="font-size:10.5px;color:#94a3b8;">隨一軍例行賽進度自動模擬，產生打擊／投球數據並影響球員成長；二軍成績不計入一軍數據。</div>
+              ${rows.map((r, i) => `
+                <div class="row-between" style="padding:4px 8px;border-radius:7px;background:${r.t.isUser ? "rgba(52,211,153,0.16)" : "#0f1d30"};border:1px solid ${r.t.isUser ? "#34d399" : "#1e293b"};">
+                  <span><b style="color:#94a3b8;margin-right:6px;">#${i + 1}</b><b>${esc(r.t.name)}二軍</b></span>
+                  <span>${r.w}勝 ${r.l}敗</span>
+                </div>`).join("")}
+              ${recent.length ? `<div style="font-size:11px;color:#cbd5e1;">最近：${recent.map(x => `第${x.n}場 ${x.home ? "主" : "客"} vs ${esc(x.opp)} ${x.us}:${x.them}（${x.won ? "勝" : "敗"}）`).join("・")}</div>` : `<div style="font-size:11px;color:#94a3b8;">例行賽開打後二軍同步開賽。</div>`}
+              ${farmLeadersHtml()}
+            </div>`;
       }
 
       function addStatDelta(p, delta) {
@@ -2099,7 +2390,9 @@
       let tradePartnerId = "LIONS";
       let tradeSelMy = [];          // v18 交易包裹：我方選定球員 id 陣列（多選，上限各 3 人）
       let tradeSelTheir = [];       // v18 交易包裹：對方選定球員 id 陣列
-      let tradeCash = 0;            // v17 交易附加現金（萬）
+      let tradeCash = 0;
+      let trainSel = new Set();   // v36：整批訓練多選球員 id
+      let trainFocusSel = "speed"; // v36：訓練項目選擇（重繪保留）            // v17 交易附加現金（萬）
       let tradeFilterMy = { pos: "ALL", sort: "OVR", q: "" };
       let tradeFilterTheir = { pos: "ALL", sort: "OVR", q: "" };
       let deferredInstallPrompt = null;
@@ -2189,6 +2482,7 @@
           },
           lineup: null,
           inSeasonTraining: [],
+          farmLeague: defaultFarmLeague(1),
           pendingTrades: [],
           playoffs: null,
           scouting: { currentMonthKey: "1-1", pendingRegion: null, reports: [] },
@@ -2238,6 +2532,10 @@
         if (!Array.isArray(merged.obLegends)) merged.obLegends = base.obLegends;
         if (!Array.isArray(merged.cheerReservePool)) merged.cheerReservePool = base.cheerReservePool;
         if (!Array.isArray(merged.inSeasonTraining)) merged.inSeasonTraining = [];
+        // v36：二軍聯賽正規化（舊存檔補齊，依例行賽進度自動追趕場次）
+        if (!merged.farmLeague || typeof merged.farmLeague !== "object" || !merged.farmLeague.standings) {
+          merged.farmLeague = defaultFarmLeague(merged.season);
+        }
         if (!Array.isArray(merged.pendingTrades)) merged.pendingTrades = [];
         if (!Array.isArray(merged.newsLogs)) merged.newsLogs = base.newsLogs;
         if (!merged.offseasonNegotiations || typeof merged.offseasonNegotiations !== "object") {
@@ -4309,6 +4607,7 @@
           const sb = h > 0 && Math.random() < clampNum((p.speed || 55) / 420, 0.01, 0.22) ? 1 : 0;
 
           addStatDelta(p, { g: 1, ab, h, hr, rbi, sb });
+          perfGrowthBatter(p, ab, h, hr, rbi, 1);
         });
 
         if (pitchers.length > 0) {
@@ -4396,7 +4695,10 @@
           }
           const last = used[used.length - 1];
           if (won && last.role === "CL" && lead >= 1 && lead <= 3) last.sv = 1;
-          used.forEach(u => addStatDelta(u.p, { g: 1, outs: u.outs, er: u.er, so: u.so, w: u.w, l: u.l, sv: u.sv }));
+          used.forEach(u => {
+            addStatDelta(u.p, { g: 1, outs: u.outs, er: u.er, so: u.so, w: u.w, l: u.l, sv: u.sv });
+            perfGrowthPitcher(u.p, u.outs, u.er, u.so, 1);
+          });
         }
       }
 
@@ -4584,6 +4886,8 @@
         processScoutMonth();
         processCheerWeekly();
         processDevelopmentGrowth();
+        processGrowthWeekly();
+        syncFarmLeague();
         const mult = getRevenueMults();
         const baseSp = 95 + state.reputation * 1.4 + state.winStreak * 8;
         const sp = Math.round(baseSp * (1 + (mult.sponsorBonusPct || 0) / 100));
@@ -4990,8 +5294,14 @@
           [...t.roster, ...devListOf(t.id)].forEach(p => {
             ensurePlayerStats(p);
             p.stats = createEmptyStats();
+            // v36：新球季重置二軍數據與本季能力變化基準（訓練指派保留）
+            p.farmStats = createEmptyStats();
+            p.abilBase = {};
+            abilityKeysOf(p).forEach(k => { p.abilBase[k] = Number(p[k]) || 0; });
+            p.growthLog = [];
           });
         });
+        state.farmLeague = defaultFarmLeague(state.season);
 
         logNews(`🌸 第 ${state.season}/20 季春訓開訓！本季例行賽個人成績已歸零重新累計（生涯數據完整保留）。${retiredFA > 0 ? `前季未簽約之 ${retiredFA} 名釋出球員已轉退役重返選秀池。` : ""}`);
         renderAll();
@@ -6167,6 +6477,27 @@
               </div>
             </div>
             ${statsTableHtml}
+            ${scoutMasked ? "" : (() => {
+              const stage = growthStageOf(p);
+              const deltas = seasonAbilityDelta(p);
+              const fs = p.farmStats || createEmptyStats();
+              const farmLine = p.isPitcher
+                ? `二軍 ${fs.g}出賽 ${fs.w}勝${fs.l}敗${fs.sv ? ` ${fs.sv}救` : ""}・ERA ${formatEra(fs.er, fs.outs)}・${fs.so}K`
+                : `二軍 ${fs.g}出賽・打率 ${formatAvg(fs.h, fs.ab)}・${fs.hr}轟・${fs.rbi}打點`;
+              return `<div class="card-box" style="border-color:rgba(52,211,153,0.55);">
+                <div class="row-between" style="flex-wrap:wrap;gap:4px;">
+                  <span style="font-weight:900;color:#34d399;">🌱 成長狀態：${stage.icon} ${stage.label}（${p.age}歲）</span>
+                  <span style="font-size:10.5px;color:#94a3b8;">${stage.desc}</span>
+                </div>
+                <div style="font-size:11px;color:#cbd5e1;">訓練項目：<b style="color:${p.trainPlan ? "#6ee7b7" : "#94a3b8"};">${p.trainPlan ? TRAIN_FOCUS_LABELS[p.trainPlan] : "未指派（至訓練中心整批分配）"}</b></div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
+                  ${deltas.map(d => `<span style="background:#0f1d30;border:1px solid #1e293b;border-radius:6px;padding:2px 6px;font-size:10.5px;">${d.label} <b>${d.now}</b> <b style="color:${d.delta > 0 ? "#34d399" : d.delta < 0 ? "#fb7185" : "#64748b"};">${d.delta > 0 ? "▲+" + d.delta : d.delta < 0 ? "▼" + d.delta : "—"}</b></span>`).join("")}
+                </div>
+                <div style="font-size:10px;color:#94a3b8;margin-top:2px;">▲▼ 為本季能力變化（年齡＋訓練＋比賽成果）</div>
+                ${(p.squad === "FARM" || p.squad === "DEV" || fs.g > 0) ? `<div style="font-size:11px;color:#7dd3fc;font-weight:800;margin-top:4px;">🌱 ${farmLine}</div>` : ""}
+                ${(p.growthLog || []).length ? `<div style="font-size:10.5px;color:#cbd5e1;margin-top:4px;">${p.growthLog.slice(0, 5).map(x => esc(x)).join("<br>")}</div>` : ""}
+              </div>`;
+            })()}
           `;
           document.getElementById("player-modal").classList.add("open");
         } catch (err) {
@@ -6178,7 +6509,7 @@
       const MOD_META = {
         schedule:   ["⚾", "賽程與戰績排行榜", "52週賽程・130場例行賽與季後賽對戰"],
         roster:     ["📋", "一二軍陣容與 60 人編制", "一軍 28 人 / 二軍 32 人升降、釋出與休賽季談約"],
-        training:   ["🏋️", "春訓集訓營與季中特訓", "春訓第1～4週集訓(+20%)與季中10場特訓"],
+        training:   ["🏋️", "訓練中心・整批訓練", "一二軍整批指派訓練項目・全體訓練・能力隨年齡與比賽增減"],
         trade:      ["🤝", "球員交易中心", "1週AI思考期・例行賽第100場交易大限截止"],
         foreign:    ["🌎", "外籍洋將市場（100人總庫）", "每年開放約20人隨時簽約・上限4人・釋出立即回池"],
         draft:      ["🎓", "球探部・年度新人選秀", "每月派遣球探探查各縣市新人・選秀週六隊四輪真實選秀・落選續留次年"],
@@ -6399,6 +6730,8 @@
 
             ${buildLeagueLeadersHtml()}
 
+            ${renderFarmLeagueCard()}
+
             ${po ? `
               <div class="card-box" style="border-color:#f59e0b;">
                 <div style="font-weight:900;color:#fbbf24;">🏆 季後賽對戰樹</div>
@@ -6527,25 +6860,52 @@
             ${renderFacilityUpgradeCard("training", true)}
             <div class="card-box" style="border-color:#34d399;">
               <div class="row-between">
-                <span style="font-weight:900;color:#34d399;">${isSpring ? "🌸 春訓特訓營（第1～5週・立即生效）" : "⚾ 季中個別特訓營（最多同時 2 組・每 10 場結算）"}</span>
+                <span style="font-weight:900;color:#34d399;">${isSpring ? "🌸 春訓訓練中心（整批指派・每週自動訓練）" : "⚾ 訓練中心（整批指派・每週自動訓練）"}</span>
                 <span style="color:#fbbf24;font-weight:900;">基地 Lv.${trLv}</span>
               </div>
               <div style="font-size:10.5px;color:#cbd5e1;">
-                ${isCampPrime ? "春訓集訓黃金期（W1-W4）：特訓立即提升能力且成功率 +20%（含基地加成）。" : isSpring ? "春訓調整期（W5）：可執行春訓特訓並立即反映能力成長。" : "季中特訓：花費 120 萬安排特訓，每 10 場例行賽結算成長。"}
+                一軍、二軍與育成球員都可複數整批分配訓練項目，也可一鍵全體訓練；訓練基地等級越高成長越快。
               </div>
-              <label style="font-size:11px;color:#94a3b8;font-weight:800;">選擇受訓球員（共 ${pool.length} 人）</label>
-              <select class="select-dark" id="sel-train-pl">
-                ${pool.map(p => `<option value="${p.id}">[${p.squad === "DEV" ? "育成" : p.squad === "FIRST" ? "一軍" : "二軍"}/${p.pos}] ${esc(p.name)}（${p.age}歲・${p.isPitcher ? `速${p.maxSpeed}/控${p.control}` : `打${p.contact}/力${p.power}`}）</option>`).join("")}
-              </select>
-              <label style="font-size:11px;color:#94a3b8;font-weight:800;">選擇特訓課程</label>
+              <div style="font-size:10.5px;color:#a7f3d0;">📈 球員能力隨<b>年齡</b>（成長期遞增／巔峰維持／衰退期遞減）、<b>訓練項目</b>與<b>比賽成果</b>增減；指派後每週自動訓練（${TRAIN_WEEKLY_FEE} 萬／人／週），變化可在球員資訊查看。</div>
+              <label style="font-size:11px;color:#94a3b8;font-weight:800;">選擇訓練項目</label>
               <select class="select-dark" id="sel-train-focus">
-                <option value="speed">⚡ 球速／走力強化（投手球速控球／野手走力巧打）</option>
-                <option value="pitch">🌀 變化球／打擊技巧（投手新球種或球威／野手巧打走力）</option>
-                <option value="power">💥 彈道長打／體能極限（野手彈道力量／投手體力球速）</option>
-                <option value="subPos">🛡️ 副守位開發與守備強化</option>
-                <option value="clearRed">✨ 消除赤特負面狀態／強化藍特</option>
+                <option value="speed" ${trainFocusSel === "speed" ? "selected" : ""}>⚡ 球速／走力強化（投手球速控球／野手走力巧打）</option>
+                <option value="pitch" ${trainFocusSel === "pitch" ? "selected" : ""}>🌀 變化球／打擊技巧（投手新球種或球威／野手巧打走力）</option>
+                <option value="power" ${trainFocusSel === "power" ? "selected" : ""}>💥 彈道長打／體能極限（野手彈道力量／投手體力球速）</option>
+                <option value="subPos" ${trainFocusSel === "subPos" ? "selected" : ""}>🛡️ 副守位開發與守備強化</option>
+                <option value="clearRed" ${trainFocusSel === "clearRed" ? "selected" : ""}>✨ 消除赤特負面狀態／心理強化</option>
               </select>
-              <button type="button" class="btn-action btn-green" id="btn-run-train">🏋️ 執行春訓／特訓課程（費用 120 萬・現有 ${state.funds.toLocaleString()} 萬）</button>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="btn-action btn-sm" data-train-sel="FIRST">全選一軍</button>
+                <button type="button" class="btn-action btn-sm" data-train-sel="FARM">全選二軍</button>
+                <button type="button" class="btn-action btn-sm" data-train-sel="DEV">全選育成</button>
+                <button type="button" class="btn-action btn-sm" data-train-sel="ALL">全選全部</button>
+                <button type="button" class="btn-action btn-sm" style="background:#1e293b;" data-train-sel="NONE">清除勾選</button>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="btn-action btn-green" style="flex:1;" id="btn-train-assign">🏋️ 整批指派訓練項目（已勾選 ${trainSel.size} 人）</button>
+                <button type="button" class="btn-action btn-gold" style="flex:1;" id="btn-train-all">👥 全體訓練（一＋二軍＋育成全員指派）</button>
+                <button type="button" class="btn-action btn-sm" style="background:#7f1d1d;" id="btn-train-clear">清除已勾選指派</button>
+              </div>
+              <div style="font-size:11px;color:#fbbf24;font-weight:800;">目前已指派 ${pool.filter(p => p.trainPlan).length} 人・每週訓練費約 ${pool.filter(p => p.trainPlan).length * TRAIN_WEEKLY_FEE} 萬（現有 ${state.funds.toLocaleString()} 萬）</div>
+              ${["FIRST", "FARM", "DEV"].map(sq => {
+                const list = pool.filter(p => p.squad === sq);
+                if (!list.length) return "";
+                const sqLabel = sq === "FIRST" ? "一軍" : sq === "FARM" ? "二軍" : "育成";
+                return `<div style="font-weight:900;color:#7dd3fc;">${sqLabel}（${list.length} 人）</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+                ${list.map(p => {
+                  const dsum = seasonAbilityDelta(p).reduce((a, d) => a + d.delta, 0);
+                  const stage = growthStageOf(p);
+                  return `<label style="display:flex;gap:5px;align-items:flex-start;background:#0f1d30;border:1px solid ${trainSel.has(p.id) ? "#34d399" : "#1e293b"};border-radius:7px;padding:5px 6px;font-size:10.5px;cursor:pointer;">
+                    <input type="checkbox" class="train-check" value="${p.id}" ${trainSel.has(p.id) ? "checked" : ""} style="margin-top:2px;width:16px;height:16px;flex-shrink:0;">
+                    <span style="min-width:0;"><b style="color:#fff;">${esc(p.name)}</b> <span style="color:#94a3b8;">${p.pos}・${p.age}歲${stage.icon}・OVR ${playerOVR(p)}</span><br>
+                    <span style="color:${p.trainPlan ? "#6ee7b7" : "#64748b"};">${p.trainPlan ? TRAIN_FOCUS_LABELS[p.trainPlan] : "未指派訓練"}</span>
+                    <span style="color:${dsum > 0 ? "#34d399" : dsum < 0 ? "#fb7185" : "#64748b"};">・本季 ${dsum > 0 ? "+" : ""}${dsum}</span></span>
+                  </label>`;
+                }).join("")}
+                </div>`;
+              }).join("")}
             </div>
             <div class="card-box">
               <div style="font-weight:900;color:#fbbf24;">📋 進行中之季中特訓（${state.inSeasonTraining.length}/2）</div>
@@ -7220,6 +7580,48 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           if (e.target.closest("#mod-sim-1")) { advanceGames(1); return; }
           if (e.target.closest("#mod-sim-5")) { advanceGames(5); return; }
           if (e.target.closest("#mod-live-1")) { closeModal(); startLiveRegularGame(); return; }
+
+          const focusNow = document.getElementById("sel-train-focus")?.value;
+          if (focusNow) trainFocusSel = focusNow;
+          const trainCheck = e.target.closest(".train-check");
+          if (trainCheck) {
+            if (trainCheck.checked) trainSel.add(trainCheck.value); else trainSel.delete(trainCheck.value);
+            renderAll();
+            return;
+          }
+          const trainSelBtn = e.target.closest("[data-train-sel]");
+          if (trainSelBtn) {
+            const mode = trainSelBtn.getAttribute("data-train-sel");
+            const pool = [...state.teams.SEAGULLS.roster.filter(p => !p.isOB), ...devListOf("SEAGULLS")];
+            if (mode === "NONE") trainSel.clear();
+            else pool.filter(p => mode === "ALL" || p.squad === mode).forEach(p => trainSel.add(p.id));
+            renderAll();
+            return;
+          }
+          if (e.target.closest("#btn-train-assign") || e.target.closest("#btn-train-all") || e.target.closest("#btn-train-clear")) {
+            const pool = [...state.teams.SEAGULLS.roster.filter(p => !p.isOB), ...devListOf("SEAGULLS")];
+            const focus = document.getElementById("sel-train-focus")?.value || "speed";
+            trainFocusSel = focus;
+            if (e.target.closest("#btn-train-all")) {
+              pool.forEach(p => { p.trainPlan = focus; });
+              logNews(`👥 【全體訓練】一軍＋二軍＋育成共 ${pool.length} 人全員指派「${TRAIN_FOCUS_LABELS[focus]}」，每週自動訓練。`);
+              showToast(`👥 全體 ${pool.length} 人已指派「${TRAIN_FOCUS_LABELS[focus]}」`);
+            } else if (e.target.closest("#btn-train-clear")) {
+              const targets = pool.filter(p => trainSel.has(p.id));
+              if (!targets.length) { showToast("⚠️ 請先勾選要清除指派的球員！"); return; }
+              targets.forEach(p => { p.trainPlan = null; });
+              showToast(`已清除 ${targets.length} 人訓練指派`);
+            } else {
+              const targets = pool.filter(p => trainSel.has(p.id));
+              if (!targets.length) { showToast("⚠️ 請先勾選球員（可全選一軍／二軍／全部）！"); return; }
+              targets.forEach(p => { p.trainPlan = focus; });
+              logNews(`🏋️ 【整批訓練指派】${targets.length} 人指派「${TRAIN_FOCUS_LABELS[focus]}」，每週自動訓練。`);
+              showToast(`🏋️ ${targets.length} 人已指派「${TRAIN_FOCUS_LABELS[focus]}」`);
+            }
+            SoundFX.coin();
+            renderAll();
+            return;
+          }
 
           if (e.target.closest("#btn-run-train")) {
             const pid = document.getElementById("sel-train-pl")?.value;
@@ -8299,6 +8701,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           side.order.forEach(slot => {
             const s = liveStat(side, slot.p);
             addStatDelta(slot.p, { g: 1, ab: s.ab, h: s.h, hr: s.hr, rbi: s.rbi, sb: s.sb });
+            perfGrowthBatter(slot.p, s.ab, s.h, s.hr, s.rbi, 1);
           });
           side.pitcherSeq.forEach(pid => {
             const p = side.plan.byId.get(pid);
