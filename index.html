@@ -2940,6 +2940,7 @@
       let pendingAutoSave = null;   // 開局時偵測到的自動存檔資訊 { season, week, funds }，無則 null
       let currentModalKey = null;
       let rosterFilter = "FIRST";
+      let statsBrowse = { team: "ALL", type: "bat", sort: "avg", dir: -1 }; // v48：球員成績查察
       let tradePartnerId = "LIONS";
       let tradeSelMy = [];          // v18 交易包裹：我方選定球員 id 陣列（多選，上限各 3 人）
       let tradeSelTheir = [];       // v18 交易包裹：對方選定球員 id 陣列
@@ -7214,6 +7215,73 @@
         `;
       }
 
+
+      // ==================== v48：各隊球員成績查察（單項排序） ====================
+      const STAT_COLS = {
+        bat: [
+          { k: "g", label: "出賽", val: p => p.stats.g, fmt: p => p.stats.g },
+          { k: "ab", label: "打數", val: p => p.stats.ab, fmt: p => p.stats.ab },
+          { k: "h", label: "安打", val: p => p.stats.h, fmt: p => p.stats.h },
+          { k: "hr", label: "全壘", val: p => p.stats.hr, fmt: p => p.stats.hr },
+          { k: "rbi", label: "打點", val: p => p.stats.rbi, fmt: p => p.stats.rbi },
+          { k: "sb", label: "盜壘", val: p => p.stats.sb, fmt: p => p.stats.sb },
+          { k: "avg", label: "打率", val: p => p.stats.ab ? p.stats.h / p.stats.ab : 0, fmt: p => formatAvg(p.stats.h, p.stats.ab) }
+        ],
+        pit: [
+          { k: "g", label: "出賽", val: p => p.stats.g, fmt: p => p.stats.g },
+          { k: "w", label: "勝", val: p => p.stats.w, fmt: p => p.stats.w },
+          { k: "l", label: "敗", val: p => p.stats.l, fmt: p => p.stats.l },
+          { k: "sv", label: "救援", val: p => p.stats.sv, fmt: p => p.stats.sv },
+          { k: "ip", label: "局數", val: p => p.stats.outs, fmt: p => Math.floor(p.stats.outs / 3) + "." + (p.stats.outs % 3) },
+          { k: "so", label: "三振", val: p => p.stats.so, fmt: p => p.stats.so },
+          { k: "era", label: "防禦率", val: p => p.stats.outs ? p.stats.er * 27 / p.stats.outs : 99, fmt: p => formatEra(p.stats.er, p.stats.outs) }
+        ]
+      };
+      function buildPlayerStatsBrowseHtml() {
+        const sb = statsBrowse;
+        const cols = STAT_COLS[sb.type];
+        if (!cols.some(c => c.k === sb.sort)) { sb.sort = sb.type === "bat" ? "avg" : "era"; sb.dir = sb.type === "bat" ? -1 : 1; }
+        const col = cols.find(c => c.k === sb.sort);
+        const rows = [];
+        Object.values(state.teams).forEach(tm => {
+          if (sb.team !== "ALL" && tm.id !== sb.team) return;
+          tm.roster.forEach(p => {
+            ensurePlayerStats(p);
+            if (sb.type === "bat" ? p.isPitcher : !p.isPitcher) return;
+            if ((p.stats.g || 0) <= 0) return;
+            rows.push({ p, teamName: tm.short, isUser: tm.isUser });
+          });
+        });
+        rows.sort((a, b) => (col.val(a.p) - col.val(b.p)) * sb.dir || (b.p.stats.g - a.p.stats.g));
+        const total = rows.length;
+        const shown = rows.slice(0, 60);
+        const teamBtn = (id, label) => `<button type="button" class="btn-action btn-sm" style="background:${sb.team === id ? "#0284c7" : "#1e293b"};padding:4px 7px;" data-stat-team="${id}">${label}</button>`;
+        const typeBtn = (t, label) => `<button type="button" class="btn-action btn-sm" style="background:${sb.type === t ? "#059669" : "#1e293b"};padding:4px 10px;" data-stat-type="${t}">${label}</button>`;
+        const head = cols.map(c => `<button type="button" data-stat-sort="${c.k}" style="flex:0 0 30px;background:none;border:none;padding:2px 0;cursor:pointer;font-size:10.5px;font-weight:900;color:${sb.sort === c.k ? "#fde047" : "#94a3b8"};">${c.label}${sb.sort === c.k ? (sb.dir < 0 ? "▼" : "▲") : ""}</button>`).join("");
+        const body = shown.length ? shown.map((r, i) => `
+          <div style="display:flex;align-items:center;gap:4px;padding:3px 4px;border-radius:7px;background:${r.isUser ? "rgba(14,165,233,0.14)" : "#0f1d30"};border:1px solid ${r.isUser ? "#38bdf8" : "#1e293b"};cursor:pointer;" data-pcard="${r.p.id}">
+            <span style="flex:0 0 20px;text-align:center;font-weight:900;color:${i < 3 ? "#fbbf24" : "#64748b"};font-size:11px;">${i + 1}</span>
+            ${portraitHtml(r.p, "pc-avatar pc-avatar-xs") || `<span style="flex:0 0 28px;text-align:center;">⚾</span>`}
+            <span style="flex:1 1 58px;min-width:58px;overflow:hidden;"><b style="font-size:11.5px;white-space:nowrap;">${esc(r.p.name)}</b><br><span style="font-size:9.5px;color:#94a3b8;white-space:nowrap;">${esc(r.teamName)}・${esc(r.p.pos || "")}</span></span>
+            ${cols.map(c => `<span style="flex:0 0 30px;text-align:center;font-size:10.5px;${sb.sort === c.k ? "color:#fde047;font-weight:900;" : "color:#cbd5e1;"}">${c.fmt(r.p)}</span>`).join("")}
+          </div>`).join("")
+          : `<div style="font-size:11px;color:#94a3b8;padding:6px;">尚無成績（例行賽開打後產生）。</div>`;
+        return `
+          <div class="card-box" id="stats-browse-card">
+            <div class="row-between">
+              <span style="font-weight:900;color:#38bdf8;">🔎 各隊球員成績查察</span>
+              <span style="font-size:10px;color:#94a3b8;">點欄位排序・點球員看詳情</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">${teamBtn("ALL", "全聯盟")}${Object.values(state.teams).map(tm => teamBtn(tm.id, esc(tm.short))).join("")}</div>
+            <div style="display:flex;gap:4px;">${typeBtn("bat", "🏏 打擊成績")}${typeBtn("pit", "⚾ 投手成績")}<span style="margin-left:auto;font-size:10.5px;color:#94a3b8;align-self:center;">共 ${total} 人${total > 60 ? "（顯示前 60）" : ""}</span></div>
+            <div style="display:flex;align-items:center;gap:4px;padding:0 4px;">
+              <span style="flex:0 0 20px;"></span><span style="flex:0 0 28px;"></span>
+              <span style="flex:1;font-size:10.5px;font-weight:900;color:#94a3b8;">球員</span>${head}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:3px;">${body}</div>
+          </div>`;
+      }
+
       // ==================== v9：球探呈現 helper（基本資料可見、能力依調查深度遮罩） ====================
       function scoutPlayerBasicsHtml(p) {
         return `<span style="background:#0284c7;color:#fff;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:900;">${p.pos}</span><b style="margin-left:4px;">${esc(p.name)}</b> <span style="color:#94a3b8;">${p.age}歲</span> <span style="color:#7dd3fc;font-size:10.5px;">📍${esc(p.region || "未知")}・${esc(p.school || "")}</span>${p.isPitcher ? " " + pitchRoleTag(p) : ""}${scoutLevelOf(p) >= 2 ? `<span style="color:#34d399;font-size:10px;font-weight:900;margin-left:4px;">🔍精查</span>` : scoutLevelOf(p) === 1 ? `<span style="color:#fbbf24;font-size:10px;font-weight:900;margin-left:4px;">🔎初步</span>` : `<span style="color:#64748b;font-size:10px;margin-left:4px;">未調查</span>`}${p.rejoinedFromRelease ? `<span style="color:#34d399;font-size:10px;margin-left:4px;">♻️釋出重返</span>` : ""}`;
@@ -7302,6 +7370,8 @@
             </div>
 
             ${buildLeagueLeadersHtml()}
+
+            ${buildPlayerStatsBrowseHtml()}
 
             ${renderFarmLeagueCard()}
 
@@ -8023,6 +8093,22 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               renderAll();
             }
             return;
+          }
+
+          const statTeam = e.target.closest("[data-stat-team]");
+          if (statTeam) { statsBrowse.team = statTeam.getAttribute("data-stat-team"); renderAll(); return; }
+          const statType = e.target.closest("[data-stat-type]");
+          if (statType) {
+            const t = statType.getAttribute("data-stat-type");
+            if (t !== statsBrowse.type) { statsBrowse.type = t; statsBrowse.sort = t === "bat" ? "avg" : "era"; statsBrowse.dir = t === "bat" ? -1 : 1; }
+            renderAll(); return;
+          }
+          const statSort = e.target.closest("[data-stat-sort]");
+          if (statSort) {
+            const k = statSort.getAttribute("data-stat-sort");
+            if (statsBrowse.sort === k) statsBrowse.dir *= -1;
+            else { statsBrowse.sort = k; statsBrowse.dir = k === "era" ? 1 : -1; }
+            renderAll(); return;
           }
 
           const rtab = e.target.closest("[data-rtab]");
