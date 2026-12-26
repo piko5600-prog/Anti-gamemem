@@ -1177,8 +1177,9 @@
     .live-fig.bat-anim { animation: liveSwing 0.32s ease; }
     @keyframes liveSwing { 0% { transform: rotateX(-30deg) scale(var(--fig-scale, 1)) rotate(0deg); } 40% { transform: rotateX(-30deg) scale(var(--fig-scale, 1)) rotate(-16deg); } 100% { transform: rotateX(-30deg) scale(var(--fig-scale, 1)) rotate(7deg); } }
     .live-ball {
-      position: absolute; width: 9px; height: 9px; margin-left: -4.5px; margin-top: -4.5px;
-      border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,0.55), inset -1px -1px 2px #f87171;
+      /* v30: 球縮小符合公仔/球場比例，保留白底紅縫與陰影仍看得見 */
+      position: absolute; width: 5px; height: 5px; margin-left: -2.5px; margin-top: -2.5px;
+      border-radius: 50%; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,0.65), inset -1px -1px 1px #f87171;
       z-index: 5; pointer-events: none;
     }
     .live-callout {
