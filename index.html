@@ -3243,6 +3243,19 @@
           }
         });
         merged.contractStaggerV54 = true;
+        // v55：舊存檔 AI 隊若已突破 60 人，釋出最弱二軍非球星至上限（我方名單不動）
+        Object.values(merged.teams).forEach(t => {
+          if (!t || t.isUser || !Array.isArray(t.roster)) return;
+          while (t.roster.length > 60) {
+            const cand = t.roster.filter(x => x.squad === "FARM" && !x.isStar && !x.isForeign)
+              .sort((a, b) => draftTrueOverall(a) - draftTrueOverall(b))[0]
+              || t.roster.filter(x => !x.isStar).sort((a, b) => draftTrueOverall(a) - draftTrueOverall(b))[0];
+            if (!cand) break;
+            t.roster = t.roster.filter(x => x.id !== cand.id);
+            cand.team = "FREE_AGENT"; cand.squad = "FARM";
+            merged.releasedFA.unshift(cand);
+          }
+        });
         repairLineup(merged);
 
         // v15：啦啦隊人氣／事件／訓練欄位正規化（舊存檔保留既有人氣與資金）
@@ -5803,24 +5816,28 @@
             return; // 談不攏，保留待簽約
           }
           const p = e.player;
+          // v55：AI 名單與育成都滿時不得突破 60 人上限。
+          // 新秀明顯優於最弱二軍非球星時釋出騰位，否則保留待簽約下週再談。
+          const devFull = devListOf(e.teamId).length >= DEV_LIMIT;
+          if (team.roster.length >= 60 && devFull) {
+            const farm = team.roster.filter(x => x.squad === "FARM" && !x.isStar && !x.isForeign)
+              .sort((a, b) => draftTrueOverall(a) - draftTrueOverall(b));
+            const weakest = farm[0];
+            if (!weakest || draftTrueOverall(p) <= draftTrueOverall(weakest)) return; // 保留待簽約
+            team.roster = team.roster.filter(x => x.id !== weakest.id);
+            weakest.team = "FREE_AGENT"; weakest.squad = "FARM";
+            state.releasedFA.unshift(weakest);
+            logNews(`✍️ 【選秀簽約騰位】${team.name}釋出【${weakest.name}】，為選秀簽約騰出 60 人名單位置。`);
+          }
           p.salary = Math.max(60, Math.round(e.askSalary * ratio / 5) * 5);
           p.contract = { years: 1, signedSeason: state.season, expiresSeason: state.season + 1 };
           p.team = e.teamId;
           const toDev = devListOf(e.teamId).length < DEV_LIMIT && (e.round >= 3 || team.roster.length >= 60);
           if (toDev) { p.squad = "DEV"; devListOf(e.teamId).push(p); }
           else {
+            if (team.roster.length >= 60) return; // v55 最終防線：絕不突破上限，保留待簽約
             p.squad = "FARM";
             team.roster.push(p);
-            if (team.roster.length > 62) {
-              const farm = team.roster.filter(x => x.squad === "FARM" && !x.isStar && x.id !== p.id)
-                .sort((a, b) => draftTrueOverall(a) - draftTrueOverall(b));
-              if (farm.length) {
-                const rel = farm[0];
-                team.roster = team.roster.filter(x => x.id !== rel.id);
-                rel.team = "FREE_AGENT";
-                state.releasedFA.unshift(rel);
-              }
-            }
           }
           state.draftSignings = state.draftSignings.filter(x => x !== e);
           signed += 1;
@@ -5880,6 +5897,7 @@
       }
 
       function advanceNonRegularWeek() {
+        maybeBackfillSeasonAwards(); // v55 舊存檔獎項補結算
         processAIDraftSignings(); // v52 AI 待簽約每週再談
         state.week += 1;
         if (state.week > 52) {
@@ -6211,6 +6229,7 @@
       }
 
       function startNextSeason() {
+        maybeBackfillSeasonAwards(); // v55 跨季重置成績前先補結算本季獎項
         expireUnsignedContracts(); // v53 春訓前一週截止，未簽約自動FA
         state.season += 1;
         state.week = 1;
@@ -7645,6 +7664,7 @@
       }
 
       function enterGame() {
+        maybeBackfillSeasonAwards(); // v55 載入舊存檔（已130場）補結算年度獎項
         gameStarted = true;
         pendingAutoSave = null;
         hideStartScreen();
@@ -7780,10 +7800,20 @@
         const era = s.er * 27 / s.outs;
         return s.w * 14 + s.sv * 5 + (s.hld || 0) * 3 + s.so * 0.55 + s.outs * 0.22 + Math.max(0, 4.2 - era) * 38 * Math.min(1, s.outs / 360);
       }
+      // v55：v50 前已打完 130 場的舊存檔補結算（載入進入遊戲／推進週次／跨季前呼叫）
+      function maybeBackfillSeasonAwards() {
+        if (!state || (Number(state.regularGames) || 0) < 130) return null;
+        if (state.awardsSettledSeason === state.season) return null;
+        if (Array.isArray(state.awardsHistory) && state.awardsHistory.some(h => h && h.season === state.season)) {
+          state.awardsSettledSeason = state.season; return null;
+        }
+        return settleSeasonAwards();
+      }
       function settleSeasonAwards() {
         try {
           if (!state || state.awardsSettledSeason === state.season) return null;
           if (!Array.isArray(state.awardsHistory)) state.awardsHistory = [];
+          if (state.awardsHistory.some(h => h && h.season === state.season)) { state.awardsSettledSeason = state.season; return null; }
           const { bats, pits } = awardPool();
           const playedB = bats.filter(x => x.p.stats.ab > 0);
           const playedP = pits.filter(x => x.p.stats.outs > 0);
