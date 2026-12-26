@@ -1263,7 +1263,7 @@
         </div>
       </div>
       <div class="hdr-row">
-        <div class="bgm-status" id="ui-bgm-status">🎶 輪播：「炸裂」⇄「Go Stronger」</div>
+        <div class="bgm-status" id="ui-bgm-status">🎶 輪播：「炸裂」⇄「Go Stronger」⇄「The Octangle」</div>
         <div class="hdr-btns">
           <button type="button" class="btn-mini btn-dl-top" id="btn-top-download" title="下載完整程式碼">⬇️碼</button>
           <button type="button" class="btn-mini btn-install" id="btn-pwa-install" style="display:none;">📲安裝</button>
@@ -2172,7 +2172,7 @@
         return `本季 ${s.g}出賽 · 打擊率${formatAvg(s.h, s.ab)} · ${s.hr}轟 · ${s.rbi}打點`;
       }
 
-      // ==================== 2. Web Audio SFX & Alternating CheerBGM ("炸裂" ⇄ "Go Stronger") ====================
+      // ==================== 2. Web Audio SFX & Alternating CheerBGM ("炸裂" ⇄ "Go Stronger" ⇄ "The Octangle") ====================
       const SoundFX = {
         ctx: null,
         muted: false,
@@ -2229,9 +2229,19 @@
           },
           {
             title: "Go Stronger",
+            file: "Go_Stronger.mp3",
             bpm: 140,
             lead: [659.25, 0, 659.25, 783.99, 880.00, 880.00, 783.99, 659.25, 587.33, 0, 587.33, 783.99, 659.25, 587.33, 523.25, 587.33],
             bass: [164.81, 164.81, 164.81, 196.00, 220.00, 220.00, 196.00, 164.81, 146.83, 146.83, 146.83, 196.00, 164.81, 146.83, 130.81, 146.83]
+          },
+          {
+            // v39：用戶音檔（男聲合唱，原曲 0:00–1:30 循環段）由 music.js 背景載入；
+            // 未到齊／載入失敗時用下方合成旋律備援，輪播不中斷。原主題曲「Go Stronger」保留。
+            title: "The Octangle",
+            dataKey: "octangle",
+            bpm: 96,
+            lead: [392.00, 0, 493.88, 0, 587.33, 0, 493.88, 0, 440.00, 0, 523.25, 0, 659.25, 0, 587.33, 0],
+            bass: [196.00, 0, 0, 0, 164.81, 0, 0, 0, 174.61, 0, 0, 0, 196.00, 0, 0, 0]
           }
         ],
         enabled: true,
@@ -2241,31 +2251,64 @@
         volume: 0.35,
         timer: null,
         unlocked: false,
-        // 「Go Stronger」優先播放同目錄音檔 Go_Stronger.mp3，失敗自動 fallback 合成版
-        audioEl: null,
-        fileState: "unknown", // unknown | ready | failed
+        // 音檔曲：「Go Stronger」播同目錄 Go_Stronger.mp3（原主題曲保留）、
+        // 「The Octangle」播 music.js 內嵌音檔；失敗自動 fallback 合成版。
+        // 音檔播完（ended）自動輪播下一首，三曲循環。
+        audioEls: {},
+        fileStates: {}, // idx -> unknown | ready | failed
         usingFile: false,
-        ensureFileAudio() {
-          if (this.audioEl || this.fileState === "failed") return this.audioEl;
+        musicLoadStarted: false,
+        loadMusic() {
+          if (this.musicLoadStarted || (window.__GLORY_MUSIC__ && window.__GLORY_MUSIC__.octangle)) return;
+          this.musicLoadStarted = true;
           try {
-            const el = new Audio("Go_Stronger.mp3");
-            el.loop = true;
+            const sc = document.createElement("script");
+            sc.src = "music.js";
+            sc.async = true;
+            sc.onload = () => { this.updateLabel(); };
+            sc.onerror = () => { this.fileStates[2] = "failed"; };
+            document.head.appendChild(sc);
+          } catch (_e) { this.fileStates[2] = "failed"; }
+        },
+        trackSrc(idx) {
+          const trk = this.tracks[idx];
+          if (trk.file) return trk.file;
+          if (trk.dataKey) return (window.__GLORY_MUSIC__ && window.__GLORY_MUSIC__[trk.dataKey]) || null;
+          return null;
+        },
+        ensureFileAudio(idx) {
+          if (this.audioEls[idx] || this.fileStates[idx] === "failed") return this.audioEls[idx] || null;
+          const src = this.trackSrc(idx);
+          if (!src) { this.loadMusic(); return null; }
+          try {
+            const el = new Audio(src);
+            el.loop = false;
             el.preload = "auto";
             el.volume = this.volume;
-            el.addEventListener("canplaythrough", () => { this.fileState = "ready"; this.updateLabel(); });
+            el.addEventListener("canplaythrough", () => { this.fileStates[idx] = "ready"; this.updateLabel(); });
+            el.addEventListener("ended", () => {
+              if (this.enabled && this.unlocked && this.idx === idx) {
+                this.usingFile = false;
+                this.idx = (idx + 1) % this.tracks.length;
+                this.step = 0; this.bars = 0;
+                this.start();
+                this.updateLabel();
+              }
+            });
             el.addEventListener("error", () => {
-              this.fileState = "failed";
-              if (this.usingFile) { this.usingFile = false; if (this.enabled && this.unlocked) this.startSynth(); }
+              this.fileStates[idx] = "failed";
+              if (this.usingFile && this.idx === idx) { this.usingFile = false; if (this.enabled && this.unlocked) this.startSynth(); }
               this.updateLabel();
             });
-            this.audioEl = el;
+            this.audioEls[idx] = el;
           } catch (_e) {
-            this.fileState = "failed";
+            this.fileStates[idx] = "failed";
           }
-          return this.audioEl;
+          return this.audioEls[idx] || null;
         },
         isFileTrack() {
-          return this.tracks[this.idx].title === "Go Stronger" && this.fileState !== "failed";
+          const trk = this.tracks[this.idx];
+          return Boolean(trk.file || trk.dataKey) && this.fileStates[this.idx] !== "failed" && Boolean(this.trackSrc(this.idx));
         },
         unlock() {
           this.unlocked = true;
@@ -2277,7 +2320,7 @@
           this.stopSynth();
           if (!this.enabled || this.volume <= 0 || !this.unlocked) return;
           if (this.isFileTrack()) {
-            const el = this.ensureFileAudio();
+            const el = this.ensureFileAudio(this.idx);
             if (el) {
               el.volume = this.volume;
               const playPromise = el.play();
@@ -2285,7 +2328,7 @@
               if (playPromise && typeof playPromise.catch === "function") {
                 playPromise.catch(() => {
                   // 音檔不存在/載入失敗：自動切回合成版，不報錯
-                  this.fileState = "failed";
+                  this.fileStates[this.idx] = "failed";
                   this.usingFile = false;
                   if (this.enabled && this.volume > 0) this.startSynth();
                   this.updateLabel();
@@ -2310,7 +2353,7 @@
         },
         stop() {
           this.stopSynth();
-          if (this.audioEl && !this.audioEl.paused) this.audioEl.pause();
+          Object.values(this.audioEls).forEach(el => { if (el && !el.paused) el.pause(); });
           this.usingFile = false;
         },
         toggle() {
@@ -2333,7 +2376,7 @@
         },
         setVolume(v) {
           this.volume = clampNum(Number(v) || 0, 0, 100) / 100;
-          if (this.audioEl) this.audioEl.volume = this.volume;
+          Object.values(this.audioEls).forEach(el => { if (el) el.volume = this.volume; });
           if (this.volume <= 0) { this.stop(); return; }
           if (this.enabled && this.unlocked && !this.timer && !this.usingFile) this.start();
         },
@@ -2369,10 +2412,10 @@
             if (el) {
               const src = this.usingFile ? "音檔" : "合成";
               el.textContent = !this.enabled
-                ? "⏸️ 應援樂已暫停（炸裂 ⇄ Go Stronger）"
+                ? "⏸️ 應援樂已暫停（炸裂 ⇄ Go Stronger ⇄ The Octangle）"
                 : !this.unlocked
                   ? `🎶 應援曲：「${cur.title}」（點任意處開始播放）`
-                  : `🎶 播放：「${cur.title}」（${src}）→ 下一首：「${nxt.title}」`;
+                  : `🎶「${cur.title}」（${src}）→「${nxt.title}」`;
             }
           } catch (_e) {}
         }
@@ -9637,6 +9680,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           showStartScreen();
           loadTownArtAssets();
           loadPortraits(); // v37：全體球員 AI 頭像背景載入
+          CheerBGM.loadMusic(); // v39：「The Octangle」音檔背景載入
           CheerBGM.updateLabel();
         } catch (err) {
           console.error("Boot error:", err);
