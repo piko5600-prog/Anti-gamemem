@@ -982,6 +982,11 @@
     .cheer-event-option b { display:block; font-size:14px; }
     .cheer-event-option span { display:block; color:#fbcfe8; font-size:11.5px; line-height:1.45; margin-top:2px; }
     .cheer-event-later { width:100%; margin-top:9px; background:transparent; border:1px solid #475569; color:#cbd5e1; border-radius:10px; padding:8px; font-weight:900; cursor:pointer; }
+    .cheer-avatar { width:46px; height:46px; flex:0 0 46px; border-radius:10px; background-size:600% 600%; background-repeat:no-repeat; box-shadow:inset 0 0 0 1px rgba(244,114,182,.5),0 1px 4px rgba(0,0,0,.4); }
+    .cheer-avatar-sm { width:36px; height:36px; flex:0 0 36px; border-radius:8px; }
+    .cheer-avatar-fallback { display:flex; align-items:center; justify-content:center; background:linear-gradient(160deg,#f9a8d4,#db2777); font-size:22px; }
+    .cheer-ability { font-size:10.5px; color:#fda4af; line-height:1.45; }
+    .cheer-ability b { color:#fbcfe8; }
     .cheer-log-row { border-bottom:1px solid #1e293b; padding:6px 0; font-size:11.5px; line-height:1.5; }
     .cheer-log-row:last-child { border-bottom:none; }
 
@@ -2499,6 +2504,99 @@
         return pl;
       }
 
+
+      // ==================== v41：啦啦隊 AI 頭像＋特殊應援能力 ====================
+      // 110 位隊員（六隊各 10＋預備 50）依名單順序分配不重複頭像（cheer-portraits.js 4 張 6x6 圖鑑，依隊色應援服）；
+      // 每人一項不重複特殊能力（22 種效果 × 5 階稱號排列組合），效果隨個人人氣放大，真實套用門票／商品／贊助／每週人氣／訓練／聲望。
+      const CHEER_NAME_ORDER = ["陳詩媛", "李雅英", "林襄", "峮峮", "籃籃", "孟潔", "Yuri", "慈妹", "秀秀子", "丹丹", "瑟七", "斐棋", "芮絲", "一七", "包子", "賴賴", "妮妮", "柔一", "詩詩", "斐斐", "李多慧", "南珉貞", "安芝儇", "趙娟週", "李皓禎", "邊荷律", "李珠垠", "金渡娥", "朴旻曙", "全恩菲", "短今", "貴貴", "凱蒂", "小迪", "波波", "晴兒", "畇二", "君白", "曼容", "少鹽", "一粒", "妡0", "螢螢", "林浠", "李樂", "圈圈", "恬魚", "黃澄澄", "昆娜", "小映", "嘎琳", "若潼", "琳妲", "曲羿", "菲菲", "筠熹", "宋宋", "熊霓", "十元", "穎樂", "林可", "艾璐", "小紫", "心璇", "口水", "霖霖", "曉帆", "陸筱晴", "曲曲", "卉妮", "慧慧", "凱伊", "小珍奶", "琪琪", "賴可", "芷軒", "星岑", "馬妹", "軒軒", "小螞蟻", "小迪兒", "曼尼", "琳琳", "紫庭", "樂樂", "小文", "安娜", "米奇", "妮可", "Mina", "Bella", "Chloe", "Nina", "Vivi", "Tina", "Eva", "Joy", "Hana", "Sora", "金娜妍", "朴星垠", "河智媛", "禹洙漢", "廉世彬", "鄭嘉睿", "文慧真", "安惠志", "李藝斌", "徐賢淑", "尹冬熙"];
+      const CHEER_ABILITY_TYPES = [
+        { icon:"🎟️", name:"主場號召", channel:"ticket", base:1.2, desc:"主場門票收入" },
+        { icon:"🏟️", name:"滿場魔力", channel:"ticket", base:1.5, desc:"主場門票收入" },
+        { icon:"📅", name:"週末集客", channel:"ticket", base:1.0, desc:"主場門票收入" },
+        { icon:"👨‍👩‍👧", name:"家庭日招牌", channel:"ticket", base:0.9, desc:"主場門票收入" },
+        { icon:"🎓", name:"學生應援日", channel:"ticket", base:0.8, desc:"主場門票收入" },
+        { icon:"🛍️", name:"周邊帶貨", channel:"merch", base:1.2, desc:"周邊商品收入" },
+        { icon:"✨", name:"限定代言", channel:"merch", base:1.4, desc:"周邊商品收入" },
+        { icon:"👕", name:"球衣穿搭", channel:"merch", base:0.9, desc:"周邊商品收入" },
+        { icon:"🧣", name:"毛巾熱賣", channel:"merch", base:1.0, desc:"周邊商品收入" },
+        { icon:"📱", name:"社群擴散", channel:"popTeam", base:0.10, desc:"全隊每週人氣" },
+        { icon:"🎥", name:"直播魅力", channel:"popTeam", base:0.09, desc:"全隊每週人氣" },
+        { icon:"🔥", name:"話題製造", channel:"popSelf", base:0.22, desc:"自身每週人氣" },
+        { icon:"💌", name:"粉絲見面", channel:"popTeam", base:0.08, desc:"全隊每週人氣" },
+        { icon:"🌟", name:"舞台焦點", channel:"popSelf", base:0.20, desc:"自身每週人氣" },
+        { icon:"🤝", name:"品牌大使", channel:"sponsor", base:1.2, desc:"贊助商分紅" },
+        { icon:"🏢", name:"企業合作", channel:"sponsor", base:1.0, desc:"贊助商分紅" },
+        { icon:"🌆", name:"城市行銷", channel:"sponsor", base:0.9, desc:"贊助商分紅" },
+        { icon:"📣", name:"應援領袖", channel:"training", base:6, desc:"啦啦隊訓練成效" },
+        { icon:"💃", name:"舞蹈指導", channel:"training", base:5, desc:"啦啦隊訓練成效" },
+        { icon:"🎉", name:"氣氛帶動", channel:"popTeam", base:0.11, desc:"全隊每週人氣" },
+        { icon:"🛡️", name:"聲望守護", channel:"repShield", base:1, desc:"人氣低迷時延緩聲望下滑" },
+        { icon:"🌱", name:"新人培育", channel:"popTeam", base:0.07, desc:"全隊每週人氣" }
+      ];
+      const CHEER_ABILITY_TIERS = [
+        { suffix:"甜心", mult:0.8 }, { suffix:"閃耀", mult:0.9 }, { suffix:"熱血", mult:1.0 },
+        { suffix:"夢幻", mult:1.1 }, { suffix:"王者", mult:1.25 }
+      ];
+      function cheerOrderIndex(c) {
+        const i = CHEER_NAME_ORDER.indexOf(c && c.name);
+        if (i >= 0) return i;
+        let h = 0; const str = String((c && c.name) || "");
+        for (let k = 0; k < str.length; k++) h = (h * 31 + str.charCodeAt(k)) >>> 0;
+        return h % 110;
+      }
+      function cheerAbilityOf(c) {
+        const idx = (cheerOrderIndex(c) * 37) % 110; // 排列打散：同隊隊員能力種類與階級各不相同、110 人不重複
+        const type = CHEER_ABILITY_TYPES[idx % CHEER_ABILITY_TYPES.length];
+        const tier = CHEER_ABILITY_TIERS[Math.floor(idx / CHEER_ABILITY_TYPES.length)];
+        const popScale = 0.5 + clampNum(Number(c && c.popularity) || 70, 0, 100) / 100;
+        const value = type.channel === "repShield" ? 1 : Math.round(type.base * tier.mult * popScale * 100) / 100;
+        const unit = (type.channel === "popTeam" || type.channel === "popSelf") ? "/週" : "%";
+        const effectText = type.channel === "repShield"
+          ? "人氣低迷時延緩聲望下滑"
+          : `${type.desc} +${value}${unit}`;
+        return { id: idx, icon: type.icon, name: `${type.name}・${tier.suffix}`, channel: type.channel, value, effectText };
+      }
+      function cheerAbilityTotals(list) {
+        const t = { ticket:0, merch:0, sponsor:0, popTeam:0, training:0, repShield:0 };
+        (list || []).forEach(c => {
+          const a = cheerAbilityOf(c);
+          if (a.channel !== "popSelf") t[a.channel] = Math.round(((t[a.channel] || 0) + a.value) * 100) / 100;
+        });
+        return t;
+      }
+      let cheerPortraitReady = false;
+      let cheerPortraitLoadStarted = false;
+      function cheerPortraitHtml(c, small) {
+        const cls = `cheer-avatar${small ? " cheer-avatar-sm" : ""}`;
+        if (!cheerPortraitReady) return `<span class="${cls} cheer-avatar-fallback" role="img" aria-label="${esc(c.name)}的頭像">💃</span>`;
+        const a = cheerOrderIndex(c);
+        const sheet = Math.floor(a / 36), cell = a % 36;
+        return `<span class="${cls} cheer-av-s${sheet}" style="background-position:${(cell % 6) * 20}% ${Math.floor(cell / 6) * 20}%;" role="img" aria-label="${esc(c.name)}的頭像"></span>`;
+      }
+      function loadCheerPortraits() {
+        if (cheerPortraitLoadStarted) return;
+        cheerPortraitLoadStarted = true;
+        try {
+          const sc = document.createElement("script");
+          sc.src = "cheer-portraits.js";
+          sc.async = true;
+          sc.onload = () => {
+            try {
+              const sheets = window.__GLORY_CHEER_PORTRAITS__;
+              if (!Array.isArray(sheets) || sheets.length !== 4) return;
+              const style = document.createElement("style");
+              style.id = "glory-cheer-portrait-css";
+              style.textContent = sheets.map((u, i) => `.cheer-av-s${i}{background-image:url("${u}");}`).join("");
+              document.head.appendChild(style);
+              cheerPortraitReady = true;
+              if (state && gameStarted) renderAll();
+            } catch (_e) {}
+          };
+          sc.onerror = () => {};
+          document.head.appendChild(sc);
+        } catch (_e) {}
+      }
+
       function createCheerData() {
         const rosters = {
           SEAGULLS:  ["陳詩媛","李雅英","林襄","峮峮","籃籃","孟潔","Yuri","慈妹","秀秀子","丹丹"],
@@ -2895,12 +2993,13 @@
         const popMerchPct = Math.round((avgPopExact - CHEER_POP_BASELINE) * 0.45);
         const supportTicketPct = Math.round(list.length * 0.8 + (stageLv - 1) * 4);
         const supportMerchPct = Math.round(list.length * 0.7);
-        const ticketBonus = popTicketPct + supportTicketPct;
-        const merchBonus = popMerchPct + supportMerchPct;
+        const ability = cheerAbilityTotals(list); // v41：現役隊員特殊能力合計（隨個人人氣放大）
+        const ticketBonus = Math.round((popTicketPct + supportTicketPct + ability.ticket) * 10) / 10;
+        const merchBonus = Math.round((popMerchPct + supportMerchPct + ability.merch) * 10) / 10;
         const sys = ensureCheerSystem();
         return {
           avgPop, avgPopExact, ticketBonus, merchBonus,
-          popTicketPct, popMerchPct, supportTicketPct, supportMerchPct,
+          popTicketPct, popMerchPct, supportTicketPct, supportMerchPct, ability,
           trend: round1(sys.weeklyTrend || 0), stageLv
         };
       }
@@ -2943,7 +3042,8 @@
       function cheerTrainingGain(member, baseGain) {
         const pop = clampNum(Number(member && member.popularity) || 70, 0, 100);
         const stageLv = Math.max(1, Number(state.facilities.cheerStage) || 1);
-        return baseGain * Math.pow(Math.max(0, 100 - pop) / 45, 0.75) * (1 + (stageLv - 1) * 0.03);
+        const ability = cheerAbilityTotals(state.teamCheerleaders.SEAGULLS || []); // v41：應援領袖／舞蹈指導
+        return baseGain * Math.pow(Math.max(0, 100 - pop) / 45, 0.75) * (1 + (stageLv - 1) * 0.03) * (1 + ability.training / 100);
       }
       function trainCheerTeam() {
         const list = state.teamCheerleaders.SEAGULLS || [];
@@ -3250,11 +3350,14 @@
         const stageLv = Math.max(1, Number(state.facilities.cheerStage) || 1);
         const exposure = (stageLv - 1) * 0.04;
         sys.memberTrend = {};
+        const abilityTotals = cheerAbilityTotals(list); // v41：社群擴散等全隊人氣能力
         list.forEach(c => {
           normalizeCheerMember(c);
           const randomPart = Math.random() * 1.1 - 0.55;
           const reversion = (CHEER_POP_REVERSION - c.popularity) * 0.018;
-          const raw = performance + streakAdj + randomPart + reversion + exposure;
+          const ownAbility = cheerAbilityOf(c);
+          const abilityPop = abilityTotals.popTeam + (ownAbility.channel === "popSelf" ? ownAbility.value : 0);
+          const raw = performance + streakAdj + randomPart + reversion + exposure + abilityPop;
           const actual = applyCheerPopDelta(c, raw);
           sys.memberTrend[c.id] = actual;
         });
@@ -3283,7 +3386,7 @@
         } else if (afterAvg <= 45) {
           sys.lowPopWeeks += 1;
           sys.highPopWeeks = 0;
-          if (sys.lowPopWeeks >= 3) {
+          if (sys.lowPopWeeks >= 3 + Math.min(2, cheerAbilityTotals(list).repShield)) { // v41：聲望守護延緩下滑
             sys.lowPopWeeks = 0;
             if (state.reputation > 0) {
               state.reputation = Math.max(0, state.reputation - 1);
@@ -3309,7 +3412,7 @@
         const champBonus = state.championships * 5;
         const ticketPct = Math.max(45, 100 + (stLv - 1) * 10 + cheer.ticketBonus + streakBonus + champBonus);
         const merchPct = Math.max(45, 100 + (mcLv - 1) * 12 + cheer.merchBonus + starBonus + champBonus);
-        const sponsorBonusPct = (gmLv - 1) * 8 + champBonus;
+        const sponsorBonusPct = Math.round(((gmLv - 1) * 8 + champBonus + cheer.ability.sponsor) * 10) / 10; // v41：品牌大使等贊助能力
         return { ticketPct, merchPct, sponsorBonusPct, cheer };
       }
 
@@ -7347,8 +7450,9 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
                 <span style="color:#fbbf24;font-weight:900;">平均人氣 ${fmtPop(st.avgPopExact)} ${cheerTrendHtml(st.trend, "本週平均人氣變化")}</span>
               </div>
               <div style="font-size:11px;color:#fde047;line-height:1.55;">
-                🎟️ 門票：人氣效應 ${signedPct(st.popTicketPct)}（基準 ${CHEER_POP_BASELINE}）＋人數/舞台支援 ${signedPct(st.supportTicketPct)}＝${signedPct(st.ticketBonus)}<br>
-                🧢 商品：人氣效應 ${signedPct(st.popMerchPct)}＋人數支援 ${signedPct(st.supportMerchPct)}＝${signedPct(st.merchBonus)}
+                🎟️ 門票：人氣效應 ${signedPct(st.popTicketPct)}（基準 ${CHEER_POP_BASELINE}）＋人數/舞台支援 ${signedPct(st.supportTicketPct)}＋特殊能力 ${signedPct(st.ability.ticket)}＝${signedPct(st.ticketBonus)}<br>
+                🧢 商品：人氣效應 ${signedPct(st.popMerchPct)}＋人數支援 ${signedPct(st.supportMerchPct)}＋特殊能力 ${signedPct(st.ability.merch)}＝${signedPct(st.merchBonus)}<br>
+                ✨ 特殊能力合計：贊助 +${st.ability.sponsor}%・全隊人氣 +${st.ability.popTeam}/週・訓練成效 +${st.ability.training}%${st.ability.repShield ? `・聲望守護 ×${st.ability.repShield}` : ""}（效果隨個人人氣放大）
               </div>
               <div style="font-size:10.5px;color:#94a3b8;">人氣每週依戰績、連勝／連敗與個人話題波動，並向 ${CHEER_POP_REVERSION} 回歸；長期高於 85 可提升聲望，低於 45 會拖累聲望。</div>
               ${sys.pendingEvent ? `<button type="button" class="btn-action" style="background:#be123c;" data-cheer-open-event="1">📣 處理待回覆活動：${esc(sys.pendingEvent.title)}</button>` : ""}
@@ -7367,11 +7471,13 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
                 const trained = tr.individualIds.includes(c.id);
                 return `
                 <div class="cheer-member-row">
+                  ${cheerPortraitHtml(c)}
                   <div class="cheer-member-main">
                     <b style="color:#fbcfe8;">${esc(c.name)}</b>
                     <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span>
                     <b style="color:#fbbf24;font-size:11px;">人氣 ${fmtPop(c.popularity)}</b>
                     ${cheerTrendHtml(sys.memberTrend[c.id] || 0, `${c.name} 本週人氣變化`)}
+                    <div class="cheer-ability">${cheerAbilityOf(c).icon} <b>${esc(cheerAbilityOf(c).name)}</b>：${esc(cheerAbilityOf(c).effectText)}</div>
                   </div>
                   <div class="cheer-member-actions">
                     <button type="button" class="btn-action btn-sm" style="background:#9333ea;" data-cheer-train-one="${c.id}" ${trained || slotsLeft < 1 || state.funds < CHEER_TRAINING.individualCost ? "disabled" : ""}>${trained ? "已特訓" : `特訓 ${CHEER_TRAINING.individualCost}萬`}</button>
@@ -7393,11 +7499,14 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             <div class="card-box">
               <div style="font-weight:900;color:#38bdf8;">✨ 啦啦隊預備名單（共 ${state.cheerReservePool.length} 人）</div>
               ${state.cheerReservePool.slice(0, 25).map(c => `
-                <div class="row-between" style="background:#0f1d30;padding:6px 8px;border-radius:7px;">
-                  <div><b>${esc(c.name)}</b> <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span> <b style="color:#f472b6;font-size:10.5px;">人氣${fmtPop(c.popularity)}</b></div>
-                  <button type="button" class="btn-action btn-sm" style="background:#db2777;" data-sign-ch="${c.id}" ${myCh.length>=10?"disabled":""}>簽約</button>
+                <div class="cheer-member-row">
+                  ${cheerPortraitHtml(c, true)}
+                  <div class="cheer-member-main"><b>${esc(c.name)}</b> <span style="font-size:10.5px;color:#94a3b8;">${c.age}歲 · ${esc(c.specialty)}</span> <b style="color:#f472b6;font-size:10.5px;">人氣${fmtPop(c.popularity)}</b>
+                  <div class="cheer-ability">${cheerAbilityOf(c).icon} <b>${esc(cheerAbilityOf(c).name)}</b>：${esc(cheerAbilityOf(c).effectText)}</div></div>
+                  <button type="button" class="btn-action btn-sm" style="background:#db2777;flex-shrink:0;" data-sign-ch="${c.id}" ${myCh.length>=10?"disabled":""}>簽約</button>
                 </div>
               `).join("")}
+              ${state.cheerReservePool.length > 25 ? `<div style="font-size:10.5px;color:#94a3b8;">其餘 ${state.cheerReservePool.length - 25} 人簽約後輪替顯示，每位都有專屬頭像與特殊能力。</div>` : ""}
             </div>
           `;
         }
@@ -7422,6 +7531,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               <div>🧢 周邊商品倍率：<b>${m.merchPct}%</b>（球星熱賣剩 ${state.starFeverGames} 場）</div>
               <div class="row-between"><span>💃 啦啦隊人氣加成（商品）</span><b>${m.cheer.popMerchPct >= 0 ? "+" : ""}${m.cheer.popMerchPct}%</b></div>
               <div class="row-between"><span>💃 人數支援（商品）</span><b>+${m.cheer.supportMerchPct}%</b></div>
+              <div class="row-between"><span>✨ 啦啦隊特殊能力（門票／商品／贊助）</span><b>+${m.cheer.ability.ticket}%／+${m.cheer.ability.merch}%／+${m.cheer.ability.sponsor}%</b></div>
               <div style="font-size:10.5px;color:#94a3b8;">平均人氣 ${fmtPop(m.cheer.avgPopExact)}（本週 ${fmtSigned1(m.cheer.trend)}），以 ${CHEER_POP_BASELINE} 為基準；高於基準增加收入，低於基準扣減收入。</div>
             </div>
             <div class="card-box">
@@ -9674,6 +9784,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           showStartScreen();
           loadTownArtAssets();
           loadPortraits(); // v37：全體球員 AI 頭像背景載入
+          loadCheerPortraits(); // v41：啦啦隊 AI 頭像背景載入
           CheerBGM.loadMusic(); // v39：「The Octangle」音檔背景載入
           CheerBGM.updateLabel();
         } catch (err) {
