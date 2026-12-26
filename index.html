@@ -2972,6 +2972,44 @@
       let tradeFilterTheir = { pos: "ALL", sort: "OVR", q: "" };
       let deferredInstallPrompt = null;
 
+      // v54：初始合約年限錯開，避免全隊同季到期未談約整隊歸零
+      const CONTRACT_STAGGER_OFFSETS = [0,1,2,1,3,0,2,4,1,2,3,0,1,4,2,3,0,1,2,4];
+      function staggeredContract(p, idx, baseSeason) {
+        let off = CONTRACT_STAGGER_OFFSETS[Math.abs(Number(idx) || 0) % CONTRACT_STAGGER_OFFSETS.length];
+        const age = Number(p && p.age) || 25;
+        if (age >= 34) off = Math.min(off, 1);
+        else if (age >= 32) off = Math.min(off, 2);
+        if (p && p.isStar) off = Math.max(off, 3);
+        const season = Number(baseSeason) || 1;
+        return { years: off + 1, signedSeason: season, expiresSeason: season + off };
+      }
+      function assignStaggeredContracts(list, baseSeason) {
+        (list || []).forEach((pl, i) => { if (pl && !pl.isOB) pl.contract = staggeredContract(pl, i, baseSeason); });
+      }
+      function pendingExpiringContracts() {
+        if (!state || !state.teams || !state.teams.SEAGULLS) return 0;
+        ensureOffseasonNegotiationCycle();
+        const decs = state.offseasonNegotiations.decisions || {};
+        const me = state.teams.SEAGULLS;
+        return [...(me.roster || []), ...devListOf("SEAGULLS")].filter(pl => !pl.isOB && contractExpiring(pl) && !["renewed", "cut_agreed"].includes((decs[pl.id] || {}).status)).length;
+      }
+      // v54：推進跨季後賽結算／選秀代選／合約截止前先跳確認，避免自動代做無預警
+      function advanceConfirmMessage() {
+        if (!state) return "";
+        if (state.week === 34 && state.regularGames >= 130 && !(state.playoffs && state.playoffs.champ)) {
+          return "🏆 季後賽尚未打完！\n推進至第 35 週將自動快速模擬結算季後賽至封王（挑戰賽＋台灣大賽一次打完）。\n\n確定要自動結算嗎？按「取消」可先到賽程頁實況或逐場模擬。";
+        }
+        if (state.week === 36 && state.draftEvent && !state.draftEvent.done) {
+          const left = Math.max(0, 24 - (state.draftEvent.picks || []).length);
+          return `🎓 選秀尚未完成（剩 ${left} 個指名）！\n推進至第 37 週將由聯盟自動代選完成剩餘指名（包含我方指名），獲指名球員進待簽約名單。\n\n確定要自動代選嗎？按「取消」可先到球探部親自指名。`;
+        }
+        if (state.week === 52) {
+          const n = pendingExpiringContracts();
+          if (n > 0) return `⚠️ 合約簽約期限截止！\n尚有 ${n} 位到期球員未完成簽約，推進跨季後將自動轉為自由球員離隊。\n\n確定要推進嗎？按「取消」可先到球員宿舍談約，或按「一鍵依評估續約」。`;
+        }
+        return "";
+      }
+
       function initNewState() {
         const teams = {};
         const stars = {
@@ -2994,6 +3032,7 @@
           for (let i = 0; i < 32; i++) {
             roster.push(createPlayer({ team: tc.id, squad: "FARM", isPitcher: i < 15, tier: "REGULAR", age: randInt(19, 25) }));
           }
+          assignStaggeredContracts(roster, 1); // v54 初始合約錯開到期季
           teams[tc.id] = { ...tc, roster, development: [], wins: 0, losses: 0 };
         });
 
@@ -3064,6 +3103,7 @@
           scouting: { currentMonthKey: "1-1", pendingRegion: null, reports: [] },
           draftEvent: null,
           draftSignings: [], // v52 選秀名單待簽約（指名後不直接入隊）
+          contractStaggerV54: true, // v54 初始合約已錯開
           offseasonNegotiations: {
             season: 1,
             decisions: {}
@@ -3186,15 +3226,23 @@
             merged.releasedFA.unshift(rel);
           }
         });
-        // v53：合約正規化（舊存檔無合約者視為本季到期，休賽季重新談約）
+        // v54：合約正規化——無合約者錯開補齊；舊存檔全隊同季到期者一次性錯開，避免未談約整隊歸零
         Object.values(merged.teams).forEach(t => {
           if (!t) return;
-          [...(t.roster || []), ...(t.development || [])].forEach(pl => {
+          const pool = [...(t.roster || []), ...(t.development || [])].filter(pl => pl && !pl.isOB);
+          pool.forEach((pl, i) => {
             if (!pl.contract || typeof pl.contract !== "object" || !Number(pl.contract.expiresSeason)) {
-              pl.contract = { years: 1, signedSeason: merged.season, expiresSeason: merged.season };
+              pl.contract = staggeredContract(pl, i, merged.season);
             }
           });
+          if (!raw.contractStaggerV54) {
+            const expiring = pool.filter(pl => Number(pl.contract.expiresSeason) <= merged.season);
+            if (pool.length >= 10 && expiring.length > pool.length * 0.5) {
+              assignStaggeredContracts(expiring, merged.season);
+            }
+          }
         });
+        merged.contractStaggerV54 = true;
         repairLineup(merged);
 
         // v15：啦啦隊人氣／事件／訓練欄位正規化（舊存檔保留既有人氣與資金）
@@ -5379,6 +5427,11 @@
 
       function advanceGames(count) {
         try {
+          const confirmMsg = advanceConfirmMessage(); // v54 跨季後賽/選秀/合約截止前確認
+          if (confirmMsg && !window.confirm(confirmMsg)) {
+            showToast("⏸️ 已取消推進，請先處理後再推進。");
+            return;
+          }
           if (!CheerBGM.unlocked) CheerBGM.unlock();
           const target = Math.max(1, Math.min(5, Number(count) || 1));
           const stage = getWeekStage(state.week).code;
@@ -5389,12 +5442,16 @@
             const fundsBeforeWeek = Number(state.funds) || 0;
             advanceNonRegularWeek();
             const stNow = getWeekStage(state.week);
+            const pendingContracts = state.week >= 51 ? pendingExpiringContracts() : 0; // v54 期限前提醒
             showActionResult({
-              icon: "📅",
-              title: `推進至第 ${state.week}/52 週`,
-              body: `目前階段：${stNow.name}。本週結算完成。`,
+              icon: pendingContracts > 0 ? "⚠️" : "📅",
+              title: pendingContracts > 0 ? `合約期限提醒：${pendingContracts} 人未簽約` : `推進至第 ${state.week}/52 週`,
+              body: pendingContracts > 0
+                ? `尚有 ${pendingContracts} 位到期球員未完成簽約，期限至第 52 週結束（剩 ${Math.max(0, 52 - state.week)} 週），未簽將自動轉自由球員。請到球員宿舍談約或按「一鍵依評估續約」。`
+                : `目前階段：${stNow.name}。本週結算完成。`,
               details: [
                 ["賽季", `第 ${state.season} 季`],
+                ...(pendingContracts > 0 ? [["⚠️ 到期未簽", `${pendingContracts} 人（球員宿舍一鍵續約）`]] : []),
                 ["資金變化", `${(Number(state.funds) - fundsBeforeWeek) >= 0 ? "+" : ""}${(Number(state.funds) - fundsBeforeWeek).toLocaleString()} 萬`],
                 ["目前資金", `${Number(state.funds).toLocaleString()} 萬`]
               ]
@@ -5838,7 +5895,7 @@
           if (!state.playoffs) initPlayoffs();
           stepPlayoffs();
         } else if (state.week === 35) {
-          if (state.playoffs && !state.playoffs.champ) simPlayoffsAll(); // v51 選秀前結算季後賽
+          if (state.regularGames >= 130 && !(state.playoffs && state.playoffs.champ)) { if (!state.playoffs) initPlayoffs(); simPlayoffsAll(); } // v51/v54 選秀前結算季後賽（無對戰表先建立）
           const cnt = graduateU18();
           generateDraftClass(18);
           initDraftEvent();
@@ -5852,6 +5909,15 @@
           ensureOffseasonNegotiationCycle();
           processAIContracts(); // v53 AI 隊伍自動談複數年約
           logNews("📝 【休賽季合約談判開啟】第 37 週起可與現有球員重新談合約（可簽 1–5 年複數年約，年薪依成績／能力／年齡評估）；簽約期限至春訓前一週（第 52 週結束），未完成簽約自動轉自由球員！");
+        } else if (state.week === 51 || state.week === 52) {
+          const pendingN = pendingExpiringContracts(); // v54 期限前一週提醒
+          if (pendingN > 0) {
+            logNews(state.week === 52
+              ? `⚠️ 【合約期限最後一週】尚有 ${pendingN} 位到期球員未完成簽約！本週結束（春訓前一週截止）未簽將自動轉自由球員，請至球員宿舍談約或一鍵依評估續約！`
+              : `⚠️ 【合約期限提醒】尚有 ${pendingN} 位到期球員未完成簽約，期限至第 52 週結束（剩 1 週），未簽將自動轉自由球員，請至球員宿舍談約或一鍵依評估續約！`);
+          } else {
+            logNews(`📅 推進至第 ${state.week}/52 週（${st.name}）。`);
+          }
         } else if (state.week === 43) {
           refreshForeignMarket();
           runAICheerOffseasonShuffle();
@@ -6433,7 +6499,9 @@
       // （第52週結束），屆時未完成簽約自動轉自由球員進自由市場。AI 同理。
       function contractOf(p) {
         if (!p.contract || typeof p.contract !== "object" || !Number(p.contract.expiresSeason)) {
-          p.contract = { years: 1, signedSeason: state.season, expiresSeason: state.season };
+          let h = 0; const idStr = String(p.id || p.name || "");
+          for (let i = 0; i < idStr.length; i++) h += idStr.charCodeAt(i);
+          p.contract = staggeredContract(p, h, state.season); // v54 缺合約者錯開，不全擠本季到期
         }
         return p.contract;
       }
@@ -6889,7 +6957,7 @@
           ensureOffseasonNegotiationCycle();
           const decs = state.offseasonNegotiations.decisions;
           const n = [...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
-          if (n > 0) pins.roster = { text: `談約${n}`, cls: "" };
+          if (n > 0) pins.roster = state.week >= 51 ? { text: `⚠️談約${n}`, cls: "hot" } : { text: `談約${n}`, cls: "" }; // v54 期限前紅標
         }
         return pins;
       }
@@ -7073,6 +7141,8 @@
           ensureOffseasonNegotiationCycle();
           const decs = state.offseasonNegotiations.decisions;
           const n = [...me.roster, ...devListOf("SEAGULLS")].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((decs[p.id] || {}).status)).length;
+          if (n > 0 && state.week >= 52) return { mod: "roster", text: `⚠️ 合約期限最後一週：${n} 位未簽約，未簽將轉自由球員（球員宿舍一鍵續約）` };
+          if (n > 0 && state.week >= 51) return { mod: "roster", text: `⚠️ 合約期限剩 1 週：${n} 位未簽約（球員宿舍一鍵續約）` };
           return { mod: "roster", text: n > 0 ? `📋 休賽季：${n} 位球員待談約（球員宿舍）` : `📋 休賽季調整期：備戰第 ${Math.min(20, state.season + 1)} 季` };
         }
         if (state.week <= 4) return { mod: "training", text: `🌸 春訓集訓期（第 ${state.week}/5 週）：訓練中心集訓 +20%` };
@@ -7116,7 +7186,7 @@
 
         return [
           { mod: "schedule",   icon: "⚾", title: "賽程戰績", sub: `${state.regularGames}/130場`, badge: st === "PLAYOFFS" ? "季後賽" : "", bCls: "hot" },
-          { mod: "roster",     icon: "📋", title: "一二軍陣容", sub: `${me.roster.length}/60人`, badge: st === "OFFSEASON" && pendingRenewCnt > 0 ? `談約${pendingRenewCnt}` : "", bCls: "ok" },
+          { mod: "roster",     icon: "📋", title: "一二軍陣容", sub: `${me.roster.length}/60人`, badge: st === "OFFSEASON" && pendingRenewCnt > 0 ? (state.week >= 51 ? `⚠️談約${pendingRenewCnt}` : `談約${pendingRenewCnt}`) : "", bCls: state.week >= 51 && pendingRenewCnt > 0 ? "hot" : "ok" },
           { mod: "training",   icon: "🏋️", title: "春訓特訓", sub: springOpen ? "集訓+20%" : "季中特訓", badge: springOpen ? "開放" : "", bCls: "ok" },
           { mod: "trade",      icon: "🤝", title: "球員交易", sub: tradeOpen ? `大限前${100 - state.regularGames}場` : "休市", badge: state.pendingTrades.length > 0 ? "待回覆" : "", bCls: "" },
           { mod: "foreign",    icon: "🌎", title: "外籍洋將", sub: `登錄 ${foreignCnt}/4人`, badge: `池${state.openForeignIds.length}`, bCls: "" },
@@ -8073,6 +8143,7 @@
                 <span style="font-weight:900;color:#fbbf24;">💼 休賽季合約談判（到期待簽 ${undecidedCount} 人）</span>
                 <button type="button" class="btn-action btn-sm btn-gold" id="btn-auto-renew-all">⚡ 一鍵依評估續約</button>
               </div>
+              ${state.week >= 51 && undecidedCount > 0 ? `<div id="contract-deadline-alert" style="background:#450a0a;border:1px solid #f43f5e;color:#fecdd3;border-radius:8px;padding:7px 9px;font-size:12px;font-weight:900;">⚠️ 合約期限${state.week >= 52 ? "最後一週" : "剩 1 週"}：尚有 ${undecidedCount} 人未簽約，第 52 週結束未簽將自動轉自由球員！可按上方「⚡ 一鍵依評估續約」一次完成。</div>` : ""}
               <div style="font-size:10.5px;color:#cbd5e1;">
                 可簽 <b>1–5 年複數年約</b>，年薪依成績、能力、年齡與定位綜合評估（年限越長年薪小幅溢價、老將長約折價），建議年限依年齡與表現。<b style="color:#fda4af;">簽約期限至春訓前一週（第 52 週結束，剩 ${Math.max(0, 52 - state.week)} 週），屆時未完成簽約自動轉自由球員進自由市場。</b>
               </div>
