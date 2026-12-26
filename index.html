@@ -7651,14 +7651,14 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       // 局數慣例：每個半局一律打滿 3 出局（含九局下主隊已領先時），使每隊投手
       // outs 恆為 3×局數，與既有成績管線一致；延長至 15 局仍平手時以總安打數判定。
       const LIVE_POS = {
-        P: [50, 67], C: [50, 93.5], "1B": [67, 71], "2B": [58, 57.7], "3B": [33, 71], SS: [42, 57.7],
+        P: [50, 67], C: [50, 93.5], "1B": [70.5, 72.5], "2B": [58, 57.7], "3B": [29.5, 72.5], SS: [42, 57.7],
         LF: [23.8, 29.6], CF: [50, 22], RF: [76.2, 29.6],
         BAT: [45.8, 89], BASE1: [64.5, 68.2], BASE2: [54, 50.7], BASE3: [35.5, 68.2]
       };
       // v21: AI 球場底圖座標（依底圖壘包實際位置校準）；底圖未到齊時用上方 SVG 座標
       let fieldArtReady = false;
       const LIVE_POS_ART = {
-        P: [50, 65], C: [50, 94], "1B": [81, 67.5], "2B": [56.5, 54], "3B": [19, 67.5], SS: [43.5, 54],
+        P: [50, 65], C: [50, 94], "1B": [77, 68.5], "2B": [56.5, 54], "3B": [23, 68.5], SS: [43.5, 54],
         LF: [21, 39], CF: [50, 36.5], RF: [79, 39],
         BAT: [45.3, 89.3], BASE1: [85, 64.6], BASE2: [50, 50.6], BASE3: [15.2, 64.6]
       };
@@ -7934,7 +7934,13 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           setLiveBall(50, livePosMap().P[1], 0);
           await liveDelay(210);
           setLiveBall(50, livePosMap().BAT[1] - 1, 170);
-          await liveDelay(200);
+          await liveDelay(170);
+          const batEl = liveEls.get(batter.id);
+          if (batEl && ["1B", "2B", "3B", "HR", "GO", "DP", "FO", "SF", "E", "K"].includes(pa.type)) {
+            batEl.classList.remove("bat-anim"); void batEl.offsetWidth; batEl.classList.add("bat-anim");
+            setTimeout(() => batEl.classList.remove("bat-anim"), 360);
+          }
+          await liveDelay(30);
           if (["1B", "2B", "3B", "HR", "GO", "DP", "FO", "SF", "E"].includes(pa.type)) {
             setLiveBall(zone.x, pa.type === "HR" ? (fieldArtReady ? 24 : 7) : zone.y, pa.type === "HR" ? 620 : 330);
             moveLiveFielderTo(ctx, zone);
@@ -8358,10 +8364,12 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         });
         wanted.forEach((w, pid) => {
           let el = liveEls.get(pid);
+          if (el) el.classList.toggle("runner", w.role === "run" || w.role === "bat");
           if (!el) {
             el = makeLiveFig(w.p || { id: pid, name: w.tag }, w.kit, w.tag, w.role);
             el.dataset.tag = w.tag;
             el.dataset.kit = w.kit.key + "-" + w.role;
+            el.classList.toggle("runner", w.role === "run" || w.role === "bat");
             liveEls.set(pid, el);
             box.appendChild(el);
             el.style.left = `${w.x}%`;
