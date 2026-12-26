@@ -1703,14 +1703,15 @@
         return { key: `${s.season}-${month}`, season: s.season, month };
       }
 
+      const FACILITY_MAX_LV = 10; // v42：各項設施等級開放最高 10 級
       const FACILITY_CATALOG = [
         { key: "stadium",    icon: "🏟️", name: "港都巨蛋球場",  desc: "主場門票倍率 +10%/級，提升主場觀眾進場熱度" },
         { key: "training",   icon: "🏋️", name: "室內訓練基地",  desc: "春訓與季中特訓成功率 +6%/級，強化訓練成效" },
         { key: "scouting",   icon: "🔭", name: "球探與U18中心", desc: "提升 U18 青棒與新人選秀潛力評估精準度" },
-        { key: "medical",    icon: "🏥", name: "二軍與醫療館",  desc: "特訓成長額外加成與二軍恢復、防傷效能" },
+        { key: "medical",    icon: "🏥", name: "二軍與醫療館",  desc: "特訓成長額外加成（Lv.6 起再提升）與二軍恢復、防傷效能" },
         { key: "cheerStage", icon: "💃", name: "啦啦隊應援舞台", desc: "放大啦啦隊應援聲勢，主場門票倍率額外 +4%/級" },
         { key: "gmOffice",   icon: "🏢", name: "總經理辦公室",  desc: "提升球團每週贊助商合約分紅 +8%/級" },
-        { key: "obHall",     icon: "🏆", name: "榮耀OB殿堂",    desc: "強化傳奇 OB 師徒特性傳承指導與球團底蘊" },
+        { key: "obHall",     icon: "🏆", name: "榮耀OB殿堂",    desc: "傳承指導時受教球員主能力額外提升，殿堂等級越高加成越大" },
         { key: "merchStore", icon: "🧢", name: "旗艦商品售票",  desc: "周邊商品販售倍率 +12%/級，推升冠軍與球星熱賣" }
       ];
 
@@ -2778,7 +2779,7 @@
           regularGames: clampNum(Number(raw.regularGames) || 0, 0, 130),
           funds: Number.isFinite(Number(raw.funds)) ? Number(raw.funds) : base.funds,
           reputation: clampNum(Number.isFinite(Number(raw.reputation)) ? Number(raw.reputation) : base.reputation, 0, 100),
-          facilities: { ...base.facilities, ...(raw.facilities || {}) },
+          facilities: Object.fromEntries(Object.entries({ ...base.facilities, ...(raw.facilities || {}) }).map(([k, v]) => [k, clampNum(Number(v) || 1, 1, FACILITY_MAX_LV)])),
           finance: { ...base.finance, ...(raw.finance || {}) },
           teams: { ...base.teams, ...(raw.teams || {}) },
           teamCheerleaders: { ...base.teamCheerleaders, ...(raw.teamCheerleaders || {}) }
@@ -5633,7 +5634,7 @@
       function grantTrainingGain(p, focus) {
         if (!p) return;
         const medLv = Math.max(1, Number(state.facilities.medical) || 1);
-        const extraStat = Math.min(3, medLv - 1);
+        const extraStat = medLv <= 4 ? medLv - 1 : 3 + Math.floor((medLv - 4) / 2); // v42：醫療館 Lv.6/8/10 再提升特訓加成
         if (focus === "speed") {
           if (p.isPitcher) {
             p.maxSpeed = Math.min(165, (p.maxSpeed || 145) + 2);
@@ -5692,7 +5693,10 @@
 
       // ==================== 6. Facility Upgrades & Offseason Salary Negotiation ====================
       function getFacilityUpgradeCost(lv) {
-        return Math.max(1, Number(lv) || 1) * 650;
+        const cur = clampNum(Number(lv) || 1, 1, FACILITY_MAX_LV);
+        // Lv.1→5 沿用原費用；Lv.6 起逐級加價（高階建設成本遞增）
+        if (cur <= 4) return cur * 650;
+        return Math.round(650 * cur * (1 + (cur - 4) * 0.25) / 50) * 50;
       }
 
       function renderFacilityUpgradeCard(fk, compact = false) {
@@ -5705,19 +5709,19 @@
               merchStore: 2, cheerStage: 1, gmOffice: 1, obHall: 1
             };
           }
-          const lv = clampNum(Number(state.facilities[fk]) || 1, 1, 5);
+          const lv = clampNum(Number(state.facilities[fk]) || 1, 1, FACILITY_MAX_LV);
           state.facilities[fk] = lv;
           const cost = getFacilityUpgradeCost(lv);
-          const isMax = lv >= 5;
+          const isMax = lv >= FACILITY_MAX_LV;
           const canAfford = !isMax && Number(state.funds) >= cost;
-          const btnLabel = isMax ? "已達滿級 Lv.5" : `⬆️ 升級 Lv.${lv + 1} (${cost.toLocaleString()}萬)`;
+          const btnLabel = isMax ? `已達滿級 Lv.${FACILITY_MAX_LV}` : `⬆️ 升級 Lv.${lv + 1} (${cost.toLocaleString()}萬)`;
 
           if (compact) {
             return `
               <div class="card-box" style="border-color:rgba(251,191,36,0.65);background:linear-gradient(135deg,#13243b,#091424);padding:8px 10px;">
                 <div class="row-between" style="gap:8px;flex-wrap:wrap;">
                   <div style="min-width:0;flex:1;">
-                    <div style="font-weight:900;color:#fde047;font-size:12px;">${meta.icon} ${esc(meta.name)}・目前 Lv.${lv}/5</div>
+                    <div style="font-weight:900;color:#fde047;font-size:12px;">${meta.icon} ${esc(meta.name)}・目前 Lv.${lv}/${FACILITY_MAX_LV}</div>
                     <div style="font-size:10.5px;color:#cbd5e1;">${esc(meta.desc)}</div>
                   </div>
                   <button type="button" class="btn-action btn-sm ${canAfford ? "btn-gold" : ""}" data-upg-fac="${esc(meta.key)}" ${isMax ? "disabled" : ""}>
@@ -5732,7 +5736,7 @@
             <div class="card-box" style="padding:9px 10px;border-color:${canAfford ? "rgba(251,191,36,0.55)" : "rgba(51,78,110,0.75)"};">
               <div class="row-between" style="align-items:center;gap:8px;flex-wrap:wrap;">
                 <div style="flex:1;min-width:180px;">
-                  <div style="font-weight:900;color:#fff;font-size:13px;">${meta.icon} ${esc(meta.name)} <span style="color:#fbbf24;">Lv.${lv}/5</span></div>
+                  <div style="font-weight:900;color:#fff;font-size:13px;">${meta.icon} ${esc(meta.name)} <span style="color:#fbbf24;">Lv.${lv}/${FACILITY_MAX_LV}</span></div>
                   <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">${esc(meta.desc)}</div>
                 </div>
                 <button type="button" class="btn-action btn-sm ${canAfford ? "btn-gold" : ""}" data-upg-fac="${esc(meta.key)}" ${isMax ? "disabled" : ""}>
@@ -5752,9 +5756,9 @@
           const meta = FACILITY_CATALOG.find(item => item.key === fk);
           if (!meta) return;
           if (!state.facilities || typeof state.facilities !== "object") state.facilities = {};
-          const curLv = clampNum(Number(state.facilities[fk]) || 1, 1, 5);
-          if (curLv >= 5) {
-            showToast(`⚠️ 【${meta.name}】已達最高等級 Lv.5！`);
+          const curLv = clampNum(Number(state.facilities[fk]) || 1, 1, FACILITY_MAX_LV);
+          if (curLv >= FACILITY_MAX_LV) {
+            showToast(`⚠️ 【${meta.name}】已達最高等級 Lv.${FACILITY_MAX_LV}！`);
             return;
           }
           const cost = getFacilityUpgradeCost(curLv);
@@ -7553,10 +7557,10 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           return `
             <div class="card-box" style="border-color:#38bdf8;">
               <div class="row-between">
-                <span style="font-weight:900;color:#38bdf8;">🏗️ 港都巨蛋與球團設施建設（最高 Lv.5）</span>
+                <span style="font-weight:900;color:#38bdf8;">🏗️ 港都巨蛋與球團設施建設（最高 Lv.10）</span>
                 <span style="color:#34d399;font-weight:900;">現有資金 ${Number(state.funds).toLocaleString()} 萬</span>
               </div>
-              <div style="font-size:10.5px;color:#94a3b8;">升級後立即反映於上方球場平面圖，並計入「財務收支明細 → 設施支出」。</div>
+              <div style="font-size:10.5px;color:#94a3b8;">各項設施最高可升至 Lv.10，效果隨等級逐級提升；升級計入「財務收支明細 → 設施支出」。</div>
             </div>
             ${FACILITY_CATALOG.map(item => renderFacilityUpgradeCard(item.key, false)).join("")}
           `;
@@ -8179,13 +8183,22 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             }
             if (ob.abilities && ob.abilities[0]) {
               if (!pupil.abilities.some(a => a.name === ob.abilities[0].name)) pupil.abilities.unshift({ ...ob.abilities[0] });
+              const hallLv = clampNum(Number(state.facilities && state.facilities.obHall) || 1, 1, FACILITY_MAX_LV);
+              const hallBonus = 1 + Math.ceil(hallLv / 2); // v42：OB 殿堂等級越高，傳承主能力加成越大（Lv.10 → +6）
+              if (pupil.isPitcher) {
+                pupil.control = Math.min(99, (pupil.control || 55) + hallBonus);
+                pupil.stamina = Math.min(99, (pupil.stamina || 55) + hallBonus);
+              } else {
+                pupil.contact = Math.min(99, (pupil.contact || 55) + hallBonus);
+                pupil.power = Math.min(99, (pupil.power || 55) + hallBonus);
+              }
               SoundFX.coin();
               renderAll();
               showActionResult({
                 icon: "🏆",
                 title: "傳奇傳承完成",
                 body: `傳奇【${ob.name}】將「${ob.abilities[0].name}」傳授給【${pupil.name}】！`,
-                details: [["傳授能力", ob.abilities[0].name], ["受教球員", pupil.name]]
+                details: [["傳授能力", ob.abilities[0].name], ["受教球員", pupil.name], ["OB 殿堂加成", `主能力 +${hallBonus}（殿堂 Lv.${hallLv}/10）`]]
               });
             }
             return;
