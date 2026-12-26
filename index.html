@@ -7651,18 +7651,19 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       };
       // v21 座標（壘包實際位置）；v29 六隊程序球場依此座標繪製，恆用該組
       let fieldArtReady = true;
+      // v33: 依六隊 AI 底圖實際幾何校準（1B/3B 79.5/20.5,66.5；2B 50,57；本壘 50,87.5；外野牆頂約 50），球員全在場內
       const LIVE_POS_ART = {
-        P: [50, 65], C: [50, 94], "1B": [77, 68.5], "2B": [56.5, 54], "3B": [23, 68.5], SS: [43.5, 54],
-        LF: [21, 39], CF: [50, 36.5], RF: [79, 39],
-        BAT: [45.3, 89.3], BASE1: [85, 64.6], BASE2: [50, 50.6], BASE3: [15.2, 64.6]
+        P: [50, 67.5], C: [50, 92.5], "1B": [73, 70], "2B": [57, 59.5], "3B": [27, 70], SS: [43, 59.5],
+        LF: [25, 55], CF: [50, 53], RF: [75, 55],
+        BAT: [44.5, 89.5], BASE1: [79.5, 66.5], BASE2: [50, 57], BASE3: [20.5, 66.5]
       };
       const LIVE_INFIELD_ZONES_ART = [
-        { pos: "SS", x: 40, y: 52 }, { pos: "2B", x: 60, y: 52 }, { pos: "3B", x: 25, y: 63 },
-        { pos: "1B", x: 75, y: 63 }, { pos: "P", x: 50, y: 62 }
+        { pos: "SS", x: 41, y: 58 }, { pos: "2B", x: 59, y: 58 }, { pos: "3B", x: 26, y: 65 },
+        { pos: "1B", x: 74, y: 65 }, { pos: "P", x: 50, y: 65 }
       ];
       const LIVE_OUTFIELD_ZONES_ART = [
-        { pos: "LF", x: 12, y: 45 }, { pos: "LF", x: 28, y: 37 }, { pos: "CF", x: 50, y: 33 },
-        { pos: "RF", x: 72, y: 37 }, { pos: "RF", x: 88, y: 45 }
+        { pos: "LF", x: 15, y: 58 }, { pos: "LF", x: 32, y: 52.5 }, { pos: "CF", x: 50, y: 51.5 },
+        { pos: "RF", x: 68, y: 52.5 }, { pos: "RF", x: 85, y: 58 }
       ];
       function livePosMap() { return fieldArtReady ? LIVE_POS_ART : LIVE_POS; }
 
@@ -7745,7 +7746,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         let crowd = "";
         for (let i = 0; i < 42; i++) {
           const x = 14 + i * 9.1;
-          const y1 = 104 + Math.abs(x - 200) * 0.055;
+          const y1 = 140 + Math.abs(x - 200) * 0.09;
           crowd += `<circle cx="${x.toFixed(1)}" cy="${y1.toFixed(1)}" r="1.7" fill="${i % 3 ? "#ffffff" : c.icon === "🐘" ? "#fde68a" : "#fde68a"}" opacity="0.75"/>`;
           crowd += `<circle cx="${(x + 4).toFixed(1)}" cy="${(y1 + 9).toFixed(1)}" r="1.7" fill="#ffffff" opacity="0.5"/>`;
         }
@@ -7754,9 +7755,9 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         for (let i = 0; i < 9; i++) {
           if (i % 2) continue;
           const a1 = (-58 + i * 14.5) * Math.PI / 180, a2 = (-58 + (i + 1) * 14.5) * Math.PI / 180;
-          const x1 = 200 + Math.sin(a1) * 330, y1 = 322 - Math.cos(a1) * 330;
-          const x2 = 200 + Math.sin(a2) * 330, y2 = 322 - Math.cos(a2) * 330;
-          stripes += `<path d="M200 322 L${x1.toFixed(0)} ${y1.toFixed(0)} L${x2.toFixed(0)} ${y2.toFixed(0)} Z" fill="${c.stripe}" opacity="0.45"/>`;
+          const x1 = 200 + Math.sin(a1) * 330, y1 = 311 - Math.cos(a1) * 330;
+          const x2 = 200 + Math.sin(a2) * 330, y2 = 311 - Math.cos(a2) * 330;
+          stripes += `<path d="M200 311 L${x1.toFixed(0)} ${y1.toFixed(0)} L${x2.toFixed(0)} ${y2.toFixed(0)} Z" fill="${c.stripe}" opacity="0.45"/>`;
         }
         return `
         <defs>
@@ -7766,37 +7767,37 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           <linearGradient id="${uid}Grass" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="${c.grass[0]}"/><stop offset="100%" stop-color="${c.grass[1]}"/>
           </linearGradient>
-          <clipPath id="${uid}Fair"><path d="M200 322 L6 196 Q200 52 394 196 Z"/></clipPath>
+          <clipPath id="${uid}Fair"><path d="M200 311 L24 213 Q200 145 376 213 Z"/></clipPath>
         </defs>
         <rect width="400" height="355" fill="${c.foul}"/>
-        <rect width="400" height="128" fill="url(#${uid}Sky)"/>
+        <rect width="400" height="168" fill="url(#${uid}Sky)"/>
         ${stadiumSceneSvg(teamId, c)}
-        <path d="M0 128 Q200 84 400 128 L400 96 Q200 56 0 96 Z" fill="${c.stand}"/>
+        <path d="M0 172 Q200 132 400 172 L400 118 Q200 82 0 118 Z" fill="${c.stand}"/>
         ${crowd}
         <g stroke="#f8fafc" stroke-width="2.4"><path d="M16 118 v-34 M384 118 v-34"/></g>
         <g fill="#fef9c3"><circle cx="10" cy="80" r="3.4"/><circle cx="22" cy="80" r="3.4"/><circle cx="378" cy="80" r="3.4"/><circle cx="390" cy="80" r="3.4"/></g>
         <rect x="138" y="50" width="124" height="30" rx="5" fill="#0f172a" stroke="${c.wall}" stroke-width="2.4"/>
         <text x="200" y="64" text-anchor="middle" font-size="13.5" font-weight="900" fill="#ffffff">${c.icon} ${c.name}</text>
         <text x="200" y="76" text-anchor="middle" font-size="8" font-weight="800" fill="#fde68a">HOME OF ${teamId}</text>
-        <path d="M200 322 L6 196 Q200 52 394 196 Z" fill="url(#${uid}Grass)"/>
+        <path d="M200 311 L24 213 Q200 145 376 213 Z" fill="url(#${uid}Grass)"/>
         <g clip-path="url(#${uid}Fair)">${stripes}
-          <path d="M6 196 Q200 52 394 196" fill="none" stroke="${c.dirt}" stroke-width="15" opacity="0.75"/>
+          <path d="M24 213 Q200 145 376 213" fill="none" stroke="${c.dirt}" stroke-width="15" opacity="0.75"/>
         </g>
-        <path d="M6 196 Q200 52 394 196" fill="none" stroke="${c.wall}" stroke-width="9"/>
-        <path d="M6 196 Q200 52 394 196" fill="none" stroke="#facc15" stroke-width="1.8" stroke-dasharray="12 9" opacity="0.85"/>
-        <text x="62" y="158" font-size="15">${c.icon}</text><text x="326" y="158" font-size="15">${c.icon}</text>
-        <line x1="200" y1="320" x2="8" y2="194" stroke="#ffffff" stroke-width="2.4"/>
-        <line x1="200" y1="320" x2="392" y2="194" stroke="#ffffff" stroke-width="2.4"/>
-        <polygon points="200,332 350,229 200,170 50,229" fill="${c.dirt}"/>
-        <polygon points="200,314 328,229 200,186 72,229" fill="url(#${uid}Grass)"/>
-        <path d="M200 320 L340 229 L200 180 L61 229 Z" fill="none" stroke="${c.dirt}" stroke-width="13" stroke-linejoin="round"/>
-        <ellipse cx="200" cy="322" rx="26" ry="11" fill="${c.dirt}"/>
-        <ellipse cx="200" cy="233" rx="21" ry="9.5" fill="${c.dirt}"/>
-        <rect x="192" y="229" width="16" height="3.6" rx="1.6" fill="#ffffff"/>
-        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(340,229) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
-        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(200,180) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
-        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(61,229) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
-        <polygon points="193,316 207,316 205,325 195,325" fill="#ffffff" stroke="#cbd5e1"/>
+        <path d="M24 213 Q200 145 376 213" fill="none" stroke="${c.wall}" stroke-width="9"/>
+        <path d="M24 213 Q200 145 376 213" fill="none" stroke="#facc15" stroke-width="1.8" stroke-dasharray="12 9" opacity="0.85"/>
+        <text x="62" y="196" font-size="15">${c.icon}</text><text x="326" y="196" font-size="15">${c.icon}</text>
+        <line x1="200" y1="311" x2="24" y2="213" stroke="#ffffff" stroke-width="2.4"/>
+        <line x1="200" y1="311" x2="376" y2="213" stroke="#ffffff" stroke-width="2.4"/>
+        <polygon points="200,326 332,236 200,190 68,236" fill="${c.dirt}"/>
+        <polygon points="200,308 310,236 200,206 90,236" fill="url(#${uid}Grass)"/>
+        <path d="M200 311 L318 236 L200 202 L82 236 Z" fill="none" stroke="${c.dirt}" stroke-width="13" stroke-linejoin="round"/>
+        <ellipse cx="200" cy="311" rx="26" ry="11" fill="${c.dirt}"/>
+        <ellipse cx="200" cy="234" rx="21" ry="9.5" fill="${c.dirt}"/>
+        <rect x="192" y="230" width="16" height="3.6" rx="1.6" fill="#ffffff"/>
+        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(318,236) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
+        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(200,202) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
+        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(82,236) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
+        <polygon points="193,307 207,307 205,316 195,316" fill="#ffffff" stroke="#cbd5e1"/>
         <rect x="146" y="334" width="34" height="11" rx="3" fill="${c.wall}" opacity="0.9"/>
         <rect x="220" y="334" width="34" height="11" rx="3" fill="${c.wall}" opacity="0.9"/>`;
       }
