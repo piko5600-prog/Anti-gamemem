@@ -464,6 +464,13 @@
       border-radius: 8px 8px 4px 4px; display: block; color: #fff; font-size: 10px; font-weight: 900; line-height: 19px;
       box-shadow: inset -3px -3px 5px rgba(0,0,0,0.22), inset 2px 2px 3px rgba(255,255,255,0.3);
     }
+    /* v37: AI 頭像（portraits.js sprite sheet，載入前維持原公仔佔位） */
+    .pc-avatar { display: block; width: 36px; height: 36px; margin: 2px auto 0; border-radius: 8px;
+      background-size: 600% 600%; background-repeat: no-repeat;
+      box-shadow: inset 0 0 0 1px rgba(15,23,42,0.3), 0 1px 3px rgba(0,0,0,0.35); }
+    .pc-avatar-sm { width: 34px; height: 34px; float: left; margin: 0 7px 0 0; border-radius: 6px; }
+    .pc-avatar-xs { width: 28px; height: 28px; flex: 0 0 28px; margin: 0; border-radius: 5px; }
+    .pc-avatar-lg { width: 86px; height: 86px; margin: 0 0 1px; border-radius: 6px; }
     .pc-name { margin-top: 2px; background: rgba(2,12,24,0.78); color: #fff; font-weight: 900; font-size: 11.5px; border-radius: 4px; padding: 1px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pc-stats { font-size: 8px; letter-spacing: -0.3px; font-weight: 800; color: #334155; white-space: nowrap; margin-top: 2px; }
     .pc-badges { font-size: 9px; margin-left: 2px; }
@@ -1480,6 +1487,116 @@
         return teamOrId.color || TEAM_COLORS[teamOrId.id] || "#2563eb";
       }
 
+      // ==================== v37：全體球員 AI 頭像圖鑑 ====================
+      // portraits.js 背景載入 18 張 6x6 sprite sheet（Q 版日系運動動漫風），共 648 張各不相同；
+      // 依隊色分段分配，球員 avatar 編號存入存檔，同一時間全聯盟每位球員頭像不重複。
+      // 未到齊／載入失敗時球員卡維持原 Q 版公仔佔位，可正常遊玩。
+      const AVATAR_TOTAL = 648;
+      const AVATAR_SEGMENTS = {
+        SEAGULLS: [0, 72], LIONS: [72, 144], KNIGHTS: [144, 216], TIGERS: [216, 288],
+        FALCONS: [288, 360], ELEPHANTS: [360, 432], FOREIGN: [432, 540],
+        YOUTH: [540, 612], LEGEND: [612, 648]
+      };
+      let portraitReady = false;
+      let portraitLoadStarted = false;
+      let lastOpenPlayerId = null;
+      function avatarSegmentOf(p) {
+        if (!p) return null;
+        if (p.isOB || p.team === "OB") return AVATAR_SEGMENTS.LEGEND;
+        if (p.team === "FOREIGN_POOL" || p.isForeign) return AVATAR_SEGMENTS.FOREIGN;
+        if (p.team === "U18_POOL" || p.team === "DRAFT_POOL" || p.tier === "U18" || p.tier === "DRAFT") return AVATAR_SEGMENTS.YOUTH;
+        return AVATAR_SEGMENTS[p.team] || null;
+      }
+      function allPlayersOf(st) {
+        if (!st || typeof st !== "object") return [];
+        const out = [];
+        Object.values(st.teams || {}).forEach(t => {
+          if (!t) return;
+          (t.roster || []).forEach(p => { if (p && p.id) out.push(p); });
+          (t.development || []).forEach(p => { if (p && p.id) out.push(p); });
+        });
+        [st.foreignPool100, st.u18Pool, st.draftPool, st.releasedFA, st.obLegends].forEach(arr => {
+          if (Array.isArray(arr)) arr.forEach(p => { if (p && p.id) out.push(p); });
+        });
+        return out;
+      }
+      function pickFreeAvatar(p, used) {
+        const seg = avatarSegmentOf(p);
+        const ranges = seg ? [seg, [0, AVATAR_TOTAL]] : [[0, AVATAR_TOTAL]];
+        for (const [lo, hi] of ranges) {
+          const span = hi - lo;
+          const start = lo + (pcHash(p.id + ":avatar") % span);
+          for (let k = 0; k < span; k++) {
+            const idx = lo + ((start - lo + k) % span);
+            if (!used.has(idx)) return idx;
+          }
+        }
+        return pcHash(p.id + ":avatar") % AVATAR_TOTAL; // 圖鑑全滿時的最後手段
+      }
+      // 全體分配：保留既有合法且不重複的編號，缺漏／重複者依隊色段補齊（舊存檔自動補）
+      function assignAvatars(st) {
+        const players = allPlayersOf(st);
+        const used = new Set();
+        players.forEach(p => {
+          const a = Number(p.avatar);
+          if (Number.isInteger(a) && a >= 0 && a < AVATAR_TOTAL && !used.has(a)) used.add(a);
+          else p.avatar = null;
+        });
+        players.forEach(p => {
+          if (p.avatar === null || p.avatar === undefined) {
+            p.avatar = pickFreeAvatar(p, used);
+            used.add(p.avatar);
+          }
+        });
+        return players.length;
+      }
+      // 季中新生成球員（選秀班／U18 轉生）即時分配不重複頭像
+      function assignAvatarFor(p) {
+        if (!p) return p;
+        const used = new Set();
+        allPlayersOf(state).forEach(x => {
+          if (x !== p && Number.isInteger(Number(x.avatar))) used.add(Number(x.avatar));
+        });
+        const a = Number(p.avatar);
+        if (!(Number.isInteger(a) && a >= 0 && a < AVATAR_TOTAL && !used.has(a))) {
+          p.avatar = pickFreeAvatar(p, used);
+        }
+        return p;
+      }
+      function portraitHtml(p, cls) {
+        if (!portraitReady || !p) return "";
+        if (!Number.isInteger(Number(p.avatar))) assignAvatarFor(p);
+        const a = clampNum(Number(p.avatar) || 0, 0, AVATAR_TOTAL - 1);
+        const sheet = Math.floor(a / 36), cell = a % 36;
+        const col = cell % 6, row = Math.floor(cell / 6);
+        return `<span class="${cls || "pc-avatar"} pc-av-s${sheet}" style="background-position:${col * 20}% ${row * 20}%;" role="img" aria-label="${esc(p.name)}的頭像"></span>`;
+      }
+      function loadPortraits() {
+        if (portraitLoadStarted) return;
+        portraitLoadStarted = true;
+        try {
+          const sc = document.createElement("script");
+          sc.src = "portraits.js";
+          sc.async = true;
+          sc.onload = () => {
+            try {
+              const sheets = window.__GLORY_PORTRAITS__;
+              if (!Array.isArray(sheets) || sheets.length !== 18) return;
+              const style = document.createElement("style");
+              style.id = "glory-portrait-css";
+              style.textContent = sheets.map((u, i) => `.pc-av-s${i}{background-image:url("${u}");}`).join("");
+              document.head.appendChild(style);
+              portraitReady = true;
+              if (state && gameStarted) renderAll();
+              const pm = document.getElementById("player-modal");
+              if (pm && pm.classList.contains("open") && lastOpenPlayerId) openPlayerCard(lastOpenPlayerId);
+            } catch (_e) {}
+          };
+          sc.onerror = () => {};
+          document.head.appendChild(sc);
+        } catch (_e) {}
+      }
+
       const POOL_LABELS = {
         FOREIGN_POOL: "外籍洋將市場",
         U18_POOL: "U18 選秀預備池",
@@ -2448,7 +2565,7 @@
 
         const { teamCheerleaders, cheerReservePool } = createCheerData();
 
-        return {
+        const newState = {
           season: 1,
           maxSeasons: 20,
           week: 1,
@@ -2506,6 +2623,8 @@
           ticker: "🌸 第 1 季春訓集訓營開訓！點擊城鎮建築或下方功能列表開始經營。",
           newsLogs: ["🌸 第 1 季春訓集訓營正式開訓！第 1～4 週集訓成功率 +20%。"]
         };
+        assignAvatars(newState); // v37：全體球員分配不重複 AI 頭像
+        return newState;
       }
 
       function sanitizeState(raw) {
@@ -2603,6 +2722,7 @@
         });
         if (Array.isArray(merged.cheerReservePool)) merged.cheerReservePool.forEach(normalizeCheerMember);
         merged.cheerSystem = normalizeCheerSystem(merged.cheerSystem, merged);
+        assignAvatars(merged); // v37：舊存檔補頭像編號（保留既有、重複者重配）
 
         return merged;
       }
@@ -3847,7 +3967,7 @@
           <span class="pc-ovr">${ovr}</span>
           <span class="pc-pos">${esc(posTxt)}</span>
           ${opts.orderNo ? `<span class="pc-order">${opts.orderNo}棒</span>` : `<span class="pc-tier">${tier.label}</span>`}
-          <span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:${teamColor};"></i></span><span class="pc-body" style="background:${teamColor};">${jerseyNo}</span></span>
+          ${portraitHtml(p, "pc-avatar") || `<span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:${teamColor};"></i></span><span class="pc-body" style="background:${teamColor};">${jerseyNo}</span></span>`}
           <div class="pc-name">${esc(p.name)}${badges ? `<span class="pc-badges">${badges}</span>` : ""}</div>
           <div class="pc-stats">${statsTxt}</div>
           ${opts.slotLabel ? `<div class="pc-slot">${esc(opts.slotLabel)}</div>` : ""}
@@ -4965,6 +5085,7 @@
             else { p.contact = Math.min(95, p.contact + randInt(6, 12)); p.power = Math.min(95, p.power + randInt(4, 10)); }
             syncPitchRole(p);
           }
+          assignAvatarFor(p); // v37
           state.draftPool.push(p);
           made.push(p);
         }
@@ -5241,6 +5362,7 @@
               if (inheritedAb && !youth.abilities.some(a => a.name === inheritedAb.name)) {
                 youth.abilities.unshift({ ...inheritedAb });
               }
+              assignAvatarFor(youth); // v37
               state.u18Pool.push(youth);
               reb += 1;
             } else {
@@ -6257,6 +6379,7 @@
         try {
           const p = findPlayer(pid);
           if (!p) return;
+          lastOpenPlayerId = pid;
           ensurePlayerStats(p);
           const scoutMasked = isScoutMasked(p);
           const scoutLvl = scoutLevelOf(p);
@@ -6465,7 +6588,7 @@
               <div class="pi-main">
                 <div class="pi-left">
                   <div class="pi-star">${starHtml}</div>
-                  <div class="pi-portrait"><span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:${teamColorOf(p.team)};"></i></span><span class="pc-body" style="background:${teamColorOf(p.team)};">${jerseyNo}</span></span></div>
+                  <div class="pi-portrait">${portraitHtml(p, "pc-avatar pc-avatar-lg") || `<span class="pc-doll"><span class="pc-head" style="background:${skin};"><i style="background:${teamColorOf(p.team)};"></i></span><span class="pc-body" style="background:${teamColorOf(p.team)};">${jerseyNo}</span></span>`}</div>
                   ${leftBottomHtml}
                 </div>
                 <div class="pi-mid">${midHtml}</div>
@@ -6825,6 +6948,7 @@
               <div class="card-box" style="padding:8px 10px;">
                 <div class="row-between">
                   <div style="min-width:0;flex:1;cursor:pointer;" data-pcard="${p.id}">
+                    ${portraitHtml(p, "pc-avatar pc-avatar-sm")}
                     <div>
                       <span style="background:#1e293b;color:#fbbf24;padding:1px 5px;border-radius:4px;font-weight:900;font-size:10px;">${p.pos}</span>
                       <b style="color:#fff;margin-left:4px;">${esc(p.name)}</b>
@@ -6899,6 +7023,7 @@
                   const stage = growthStageOf(p);
                   return `<label style="display:flex;gap:5px;align-items:flex-start;background:#0f1d30;border:1px solid ${trainSel.has(p.id) ? "#34d399" : "#1e293b"};border-radius:7px;padding:5px 6px;font-size:10.5px;cursor:pointer;">
                     <input type="checkbox" class="train-check" value="${p.id}" ${trainSel.has(p.id) ? "checked" : ""} style="margin-top:2px;width:16px;height:16px;flex-shrink:0;">
+                    ${portraitHtml(p, "pc-avatar pc-avatar-xs")}
                     <span style="min-width:0;"><b style="color:#fff;">${esc(p.name)}</b> <span style="color:#94a3b8;">${p.pos}・${p.age}歲${stage.icon}・OVR ${playerOVR(p)}</span><br>
                     <span style="color:${p.trainPlan ? "#6ee7b7" : "#64748b"};">${p.trainPlan ? TRAIN_FOCUS_LABELS[p.trainPlan] : "未指派訓練"}</span>
                     <span style="color:${dsum > 0 ? "#34d399" : dsum < 0 ? "#fb7185" : "#64748b"};">・本季 ${dsum > 0 ? "+" : ""}${dsum}</span></span>
@@ -9503,6 +9628,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           renderAll();
           showStartScreen();
           loadTownArtAssets();
+          loadPortraits(); // v37：全體球員 AI 頭像背景載入
           CheerBGM.updateLabel();
         } catch (err) {
           console.error("Boot error:", err);

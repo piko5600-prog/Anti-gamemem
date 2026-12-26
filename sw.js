@@ -1,5 +1,5 @@
 // 榮耀球團：王牌經理人 — 離線快取
-const CACHE_NAME = 'glory-club-v36-cache';
+const CACHE_NAME = 'glory-club-v37-cache';
 const NAV_TIMEOUT_MS = 2500;
 // v6: with no cache at all, also cap the network wait; on timeout serve a waiting page
 // (auto-retries) while the real download continues in the background into the cache.
@@ -12,7 +12,7 @@ const FALLBACK_HTML = '<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="
   + '<button onclick="location.reload()" style="margin-top:10px;background:#0284c7;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:15px">重新載入</button>'
   + '<p style="font-size:12px;color:#94a3b8;margin-top:14px">若已連上穩定 Wi-Fi，請稍候片刻再試。</p></div>'
   + '<script>setTimeout(function(){location.reload();},45000);</' + 'script></body></html>';
-const CORE_ASSETS = ['./','./index.html','./assets.js','./manifest.webmanifest','./icon.svg'];
+const CORE_ASSETS = ['./','./index.html','./assets.js','./portraits.js','./manifest.webmanifest','./icon.svg'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting()));
 });
