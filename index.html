@@ -7644,26 +7644,28 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       // 不會發生實況看完又被快速模擬重算。實況中途離開的唯一路徑＝「跳到結束並結算」。
       // 局數慣例：每個半局一律打滿 3 出局（含九局下主隊已領先時），使每隊投手
       // outs 恆為 3×局數，與既有成績管線一致；延長至 15 局仍平手時以總安打數判定。
+      // 程序 SVG 備援球場（外野牆頂約 50%）的站位
       const LIVE_POS = {
-        P: [50, 67], C: [50, 93.5], "1B": [70.5, 72.5], "2B": [58, 57.7], "3B": [29.5, 72.5], SS: [42, 57.7],
-        LF: [23.8, 29.6], CF: [50, 22], RF: [76.2, 29.6],
-        BAT: [45.8, 89], BASE1: [64.5, 68.2], BASE2: [54, 50.7], BASE3: [35.5, 68.2]
-      };
-      // v21 座標（壘包實際位置）；v29 六隊程序球場依此座標繪製，恆用該組
-      let fieldArtReady = true;
-      // v33: 依六隊 AI 底圖實際幾何校準（1B/3B 79.5/20.5,66.5；2B 50,57；本壘 50,87.5；外野牆頂約 50），球員全在場內
-      const LIVE_POS_ART = {
         P: [50, 67.5], C: [50, 92.5], "1B": [73, 70], "2B": [57, 59.5], "3B": [27, 70], SS: [43, 59.5],
         LF: [25, 55], CF: [50, 53], RF: [75, 55],
         BAT: [44.5, 89.5], BASE1: [79.5, 66.5], BASE2: [50, 57], BASE3: [20.5, 66.5]
       };
+      let fieldArtReady = false;
+      // v35 守備站位校正（六隊 AI 底圖：1B/3B 79.5/20.5,66.5；2B 50,57；本壘 50,87.5；
+      // 外野牆頂約 30%、內野紅土弧頂約 50%）：外野手站外野草皮深處（舊版站在紅土弧上）、
+      // SS/2B 退到壘線後草皮邊、1B/3B 站壘包後方（不遮跑者）、P 投手丘、C 本壘後
+      const LIVE_POS_ART = {
+        P: [50, 67.5], C: [50, 92.5], "1B": [83, 62], "2B": [62, 55], "3B": [17, 62], SS: [38, 55],
+        LF: [23, 43.5], CF: [50, 39.5], RF: [77, 43.5],
+        BAT: [44.5, 89.5], BASE1: [79.5, 66.5], BASE2: [50, 57], BASE3: [20.5, 66.5]
+      };
       const LIVE_INFIELD_ZONES_ART = [
-        { pos: "SS", x: 41, y: 58 }, { pos: "2B", x: 59, y: 58 }, { pos: "3B", x: 26, y: 65 },
-        { pos: "1B", x: 74, y: 65 }, { pos: "P", x: 50, y: 65 }
+        { pos: "SS", x: 38, y: 54 }, { pos: "2B", x: 62, y: 54 }, { pos: "3B", x: 19, y: 63 },
+        { pos: "1B", x: 81, y: 63 }, { pos: "P", x: 50, y: 65 }
       ];
       const LIVE_OUTFIELD_ZONES_ART = [
-        { pos: "LF", x: 15, y: 58 }, { pos: "LF", x: 32, y: 52.5 }, { pos: "CF", x: 50, y: 51.5 },
-        { pos: "RF", x: 68, y: 52.5 }, { pos: "RF", x: 85, y: 58 }
+        { pos: "LF", x: 15, y: 46 }, { pos: "LF", x: 31, y: 41 }, { pos: "CF", x: 50, y: 38 },
+        { pos: "RF", x: 69, y: 41 }, { pos: "RF", x: 85, y: 46 }
       ];
       function livePosMap() { return fieldArtReady ? LIVE_POS_ART : LIVE_POS; }
 
@@ -7815,19 +7817,20 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         if (img && artUrl) {
           if (img.dataset.stadium !== id) { img.src = artUrl; img.dataset.stadium = id; }
           img.hidden = false;
-          img.onerror = () => { img.hidden = true; };
-        } else if (img) img.hidden = true;
+          fieldArtReady = true;
+          img.onerror = () => { img.hidden = true; fieldArtReady = false; };
+        } else { if (img) img.hidden = true; fieldArtReady = false; }
         const field = document.getElementById("live-field");
         if (field) { field.dataset.stadium = id; field.dataset.art = (img && !img.hidden) ? "ai" : "svg"; }
         return LIVE_STADIUMS[id];
       }
       const LIVE_INFIELD_ZONES = [
-        { pos: "SS", x: 40, y: 55 }, { pos: "2B", x: 60, y: 55 }, { pos: "3B", x: 30, y: 66 },
-        { pos: "1B", x: 70, y: 66 }, { pos: "P", x: 50, y: 64 }
+        { pos: "SS", x: 41, y: 58 }, { pos: "2B", x: 59, y: 58 }, { pos: "3B", x: 26, y: 65 },
+        { pos: "1B", x: 74, y: 65 }, { pos: "P", x: 50, y: 65 }
       ];
       const LIVE_OUTFIELD_ZONES = [
-        { pos: "LF", x: 14, y: 38 }, { pos: "LF", x: 30, y: 24 }, { pos: "CF", x: 50, y: 16 },
-        { pos: "RF", x: 70, y: 24 }, { pos: "RF", x: 86, y: 38 }
+        { pos: "LF", x: 15, y: 58 }, { pos: "LF", x: 32, y: 52.5 }, { pos: "CF", x: 50, y: 51.5 },
+        { pos: "RF", x: 68, y: 52.5 }, { pos: "RF", x: 85, y: 58 }
       ];
       const LIVE_SKIN_TONES = ["#ffd9b3", "#f2c094", "#e0ac82", "#c68863"];
       let liveCtx = null;
