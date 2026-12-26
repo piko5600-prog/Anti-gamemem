@@ -1108,7 +1108,7 @@
     .live-card { width: 100%; max-width: 430px; margin: 0 auto; }
     .live-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
     .live-title { font-size: 17px; font-weight: 900; color: #fde047; white-space: nowrap; }
-    .live-matchup { flex: 1; font-size: 11.5px; color: #cbd5e1; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-matchup { flex: 1; font-size: 10px; color: #cbd5e1; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .live-finish-btn { border: 1px solid #f59e0b; background: #451a03; color: #fde68a; border-radius: 8px; padding: 6px 9px; font-size: 11.5px; font-weight: 900; cursor: pointer; white-space: nowrap; }
     .live-scorebar {
       display: block;
@@ -1401,7 +1401,7 @@
         <div class="live-scorebar" id="live-scorebar"></div>
         <div class="live-field" id="live-field">
           <div class="live-plane">
-          <svg class="bg" viewBox="0 0 400 355" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <svg class="bg" id="live-field-bg" viewBox="0 0 400 355" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             <defs>
               <linearGradient id="lvGrass" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#7ed37e"/>
@@ -5538,18 +5538,7 @@
           sc.onload = () => {
             try {
               const url = window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.town;
-              const fieldUrl = window.__GLORY_ASSETS__ && window.__GLORY_ASSETS__.field;
-              if (fieldUrl) {
-                const fimg = new Image();
-                fimg.onload = () => {
-                  fieldArtReady = true;
-                  const el = document.getElementById("live-field-img");
-                  if (el) { el.src = fieldUrl; el.hidden = false; }
-                  if (liveCtx) syncLiveField(liveCtx, true);
-                };
-                fimg.onerror = () => {};
-                fimg.src = fieldUrl;
-              }
+              // v29: 比賽球場改六隊程序生成主題球場，不再載入單一 AI 球場圖
               if (!url) return;
               const img = new Image();
               img.onload = () => {
@@ -7655,8 +7644,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         LF: [23.8, 29.6], CF: [50, 22], RF: [76.2, 29.6],
         BAT: [45.8, 89], BASE1: [64.5, 68.2], BASE2: [54, 50.7], BASE3: [35.5, 68.2]
       };
-      // v21: AI 球場底圖座標（依底圖壘包實際位置校準）；底圖未到齊時用上方 SVG 座標
-      let fieldArtReady = false;
+      // v21 座標（壘包實際位置）；v29 六隊程序球場依此座標繪製，恆用該組
+      let fieldArtReady = true;
       const LIVE_POS_ART = {
         P: [50, 65], C: [50, 94], "1B": [77, 68.5], "2B": [56.5, 54], "3B": [23, 68.5], SS: [43.5, 54],
         LF: [21, 39], CF: [50, 36.5], RF: [79, 39],
@@ -7671,6 +7660,140 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         { pos: "RF", x: 72, y: 37 }, { pos: "RF", x: 88, y: 45 }
       ];
       function livePosMap() { return fieldArtReady ? LIVE_POS_ART : LIVE_POS; }
+
+      // ==================== v29：六隊主場球場各不同（程序生成 SVG，零載入負擔） ====================
+      // 依隊色/主題/城市特色：海鷗藍海港、帝國紅都城、騎士紫城堡、猛虎橘叢林、
+      // 獵鷹青綠高地、巨象粉紅樂園。壘包/投手丘/本壘座標與 LIVE_POS_ART 對齊，
+      // 公仔、資訊框、30 度斜平面不變；比賽依主場隊切換底圖。
+      const LIVE_STADIUMS = {
+        SEAGULLS:  { name: "海港巨蛋球場", icon: "⚓", sky: ["#7dd3fc", "#0369a1"], scene: "#0c4a6e", stand: "#1d4ed8", wall: "#1e40af", grass: ["#4ade80", "#16a34a"], stripe: "#22c55e", dirt: "#d97706", foul: "#15803d" },
+        LIONS:     { name: "帝國皇冠球場", icon: "👑", sky: ["#fca5a5", "#7f1d1d"], scene: "#450a0a", stand: "#b91c1c", wall: "#991b1b", grass: ["#86efac", "#15803d"], stripe: "#4ade80", dirt: "#b45309", foul: "#166534" },
+        KNIGHTS:   { name: "紫晶城堡球場", icon: "🏰", sky: ["#c4b5fd", "#4c1d95"], scene: "#2e1065", stand: "#6d28d9", wall: "#5b21b6", grass: ["#6ee7b7", "#047857"], stripe: "#34d399", dirt: "#92400e", foul: "#065f46" },
+        TIGERS:    { name: "熔焰叢林球場", icon: "🐯", sky: ["#fdba74", "#9a3412"], scene: "#431407", stand: "#c2410c", wall: "#9a3412", grass: ["#bef264", "#65a30d"], stripe: "#a3e635", dirt: "#c2703d", foul: "#4d7c0f" },
+        FALCONS:   { name: "高地獵鷹球場", icon: "🦅", sky: ["#99f6e4", "#115e59"], scene: "#042f2e", stand: "#0f766e", wall: "#115e59", grass: ["#5eead4", "#0d9488"], stripe: "#2dd4bf", dirt: "#a16207", foul: "#0f766e" },
+        ELEPHANTS: { name: "粉紅樂園球場", icon: "🐘", sky: ["#fbcfe8", "#be185d"], scene: "#500724", stand: "#db2777", wall: "#be185d", grass: ["#bbf7d0", "#22c55e"], stripe: "#86efac", dirt: "#e8a04c", foul: "#16a34a" }
+      };
+      function stadiumSceneSvg(id, c) {
+        // 各隊地標剪影（看台上方天際線），座標在 400x355 內、y 約 18~96
+        if (id === "SEAGULLS") return `
+          <path d="M0 92 Q60 84 120 92 T240 92 T400 90 L400 108 L0 108 Z" fill="#0284c7" opacity="0.85"/>
+          <path d="M18 88 l10 -34 l3 0 l3 34 z M24 54 l26 6 M50 60 l0 12" stroke="${c.scene}" stroke-width="3" fill="${c.scene}"/>
+          <path d="M330 90 l14 -44 l5 44 z" fill="#f8fafc"/><rect x="337" y="40" width="10" height="8" fill="#facc15"/><path d="M330 74 h24 l-3 8 h-18 z" fill="#dc2626"/>
+          <path d="M120 30 q6 -6 12 0 q6 -6 12 0 M250 22 q5 -5 10 0 q5 -5 10 0 M292 40 q5 -5 10 0 q5 -5 10 0" stroke="#ffffff" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+          <path d="M86 90 l34 0 l-6 8 h-22 z M100 90 v-14 h14 v14" fill="${c.scene}"/>`;
+        if (id === "LIONS") return `
+          <g fill="${c.scene}"><rect x="26" y="48" width="34" height="52"/><rect x="340" y="48" width="34" height="52"/>
+          <path d="M20 50 a23 20 0 0 1 46 0 z"/><path d="M334 50 a23 20 0 0 1 46 0 z"/>
+          <rect x="86" y="62" width="26" height="38"/><rect x="288" y="62" width="26" height="38"/></g>
+          <path d="M43 18 l4 10 l8 -8 l2 12 l-28 0 l2 -12 l8 8 z" fill="#facc15"/>
+          <path d="M357 18 l4 10 l8 -8 l2 12 l-28 0 l2 -12 l8 8 z" fill="#facc15"/>
+          <g fill="#fde68a"><rect x="36" y="62" width="5" height="8"/><rect x="48" y="62" width="5" height="8"/><rect x="350" y="62" width="5" height="8"/><rect x="362" y="62" width="5" height="8"/></g>`;
+        if (id === "KNIGHTS") return `
+          <g fill="${c.scene}"><rect x="30" y="44" width="30" height="56"/><rect x="340" y="44" width="30" height="56"/>
+          <path d="M26 46 l19 -26 l19 26 z"/><path d="M336 46 l19 -26 l19 26 z"/>
+          <rect x="92" y="66" width="22" height="34"/><path d="M89 68 l14 -18 l14 18 z"/>
+          <rect x="286" y="66" width="22" height="34"/><path d="M283 68 l14 -18 l14 18 z"/></g>
+          <path d="M45 20 v-12 l14 5 l-14 5" fill="#e879f9"/><path d="M355 20 v-12 l14 5 l-14 5" fill="#e879f9"/>
+          <circle cx="200" cy="26" r="11" fill="#fef9c3"/><circle cx="206" cy="22" r="9" fill="${c.sky[1]}" opacity="0.55"/>
+          <g fill="#ffffff"><circle cx="120" cy="24" r="1.8"/><circle cx="270" cy="18" r="1.8"/><circle cx="310" cy="36" r="1.5"/><circle cx="80" cy="36" r="1.5"/></g>`;
+        if (id === "TIGERS") return `
+          <circle cx="200" cy="58" r="26" fill="#ffedd5" opacity="0.9"/>
+          <path d="M286 100 l34 -52 l34 52 z" fill="${c.scene}"/><path d="M312 58 q8 -10 16 0 l-4 8 h-8 z" fill="#f97316"/>
+          <g stroke="${c.scene}" stroke-width="4" fill="none" stroke-linecap="round">
+          <path d="M44 100 q-2 -30 6 -48"/><path d="M50 52 q-20 -12 -32 -4 M50 52 q-8 -18 4 -26 M50 52 q14 -14 28 -8 M50 52 q20 -4 26 8"/>
+          <path d="M104 102 q0 -24 8 -38"/><path d="M112 64 q-16 -10 -26 -2 M112 64 q-4 -16 8 -20 M112 64 q14 -10 24 -4"/></g>
+          <path d="M140 34 q10 -8 20 0 M150 30 l3 6 M158 31 l-2 6" stroke="#431407" stroke-width="2.4" fill="none"/>`;
+        if (id === "FALCONS") return `
+          <path d="M0 100 L70 34 L128 100 Z" fill="${c.scene}" opacity="0.75"/>
+          <path d="M272 100 L336 26 L400 100 Z" fill="${c.scene}" opacity="0.75"/>
+          <path d="M56 48 L70 34 L84 48 L76 54 L70 48 L63 54 Z" fill="#f0fdfa"/>
+          <path d="M322 40 L336 26 L350 40 L342 46 L336 40 L329 46 Z" fill="#f0fdfa"/>
+          <g fill="#134e4a"><path d="M96 100 l9 -26 l9 26 z"/><path d="M286 100 l9 -26 l9 26 z"/><path d="M116 102 l7 -20 l7 20 z"/><path d="M268 102 l7 -20 l7 20 z"/></g>
+          <path d="M168 36 q16 -14 34 -4 q-12 2 -16 8 q-8 -6 -18 -4 z M202 32 q14 -10 28 -2 q-12 0 -18 6 q-4 -4 -10 -4 z" fill="#042f2e"/>`;
+        return `
+          <g stroke="#9d174d" stroke-width="3" fill="none"><circle cx="62" cy="58" r="34"/>
+          <path d="M62 24 v68 M28 58 h68 M38 34 l48 48 M86 34 l-48 48 M62 92 l-16 14 M62 92 l16 14"/></g>
+          <g fill="#facc15"><circle cx="62" cy="24" r="4"/><circle cx="96" cy="58" r="4"/><circle cx="62" cy="92" r="4"/><circle cx="28" cy="58" r="4"/></g>
+          <g><circle cx="330" cy="34" r="11" fill="#f472b6"/><circle cx="356" cy="52" r="9" fill="#facc15"/><circle cx="308" cy="58" r="8" fill="#38bdf8"/>
+          <path d="M330 45 q2 16 -4 26 M356 61 q0 14 -6 22 M308 66 q-2 14 2 24" stroke="#ffffff" stroke-width="1.6" fill="none"/></g>
+          <path d="M150 96 q6 -18 24 -18 q16 0 20 12 l10 2 q4 6 -2 8 l-12 0 q-2 6 -8 6 l-4 -8 h-16 l-3 8 h-7 z" fill="#831843" opacity="0.8"/>`;
+      }
+      function stadiumSvg(teamId) {
+        const c = LIVE_STADIUMS[teamId] || LIVE_STADIUMS.SEAGULLS;
+        const uid = "st" + teamId;
+        // 觀眾點（看台帶 y 96~124，沿弧線兩排）
+        let crowd = "";
+        for (let i = 0; i < 42; i++) {
+          const x = 14 + i * 9.1;
+          const y1 = 104 + Math.abs(x - 200) * 0.055;
+          crowd += `<circle cx="${x.toFixed(1)}" cy="${y1.toFixed(1)}" r="1.7" fill="${i % 3 ? "#ffffff" : c.icon === "🐘" ? "#fde68a" : "#fde68a"}" opacity="0.75"/>`;
+          crowd += `<circle cx="${(x + 4).toFixed(1)}" cy="${(y1 + 9).toFixed(1)}" r="1.7" fill="#ffffff" opacity="0.5"/>`;
+        }
+        // 草皮放射條紋（以本壘為中心扇形，clip 在界內）
+        let stripes = "";
+        for (let i = 0; i < 9; i++) {
+          if (i % 2) continue;
+          const a1 = (-58 + i * 14.5) * Math.PI / 180, a2 = (-58 + (i + 1) * 14.5) * Math.PI / 180;
+          const x1 = 200 + Math.sin(a1) * 330, y1 = 322 - Math.cos(a1) * 330;
+          const x2 = 200 + Math.sin(a2) * 330, y2 = 322 - Math.cos(a2) * 330;
+          stripes += `<path d="M200 322 L${x1.toFixed(0)} ${y1.toFixed(0)} L${x2.toFixed(0)} ${y2.toFixed(0)} Z" fill="${c.stripe}" opacity="0.45"/>`;
+        }
+        return `
+        <defs>
+          <linearGradient id="${uid}Sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${c.sky[0]}"/><stop offset="100%" stop-color="${c.sky[1]}"/>
+          </linearGradient>
+          <linearGradient id="${uid}Grass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${c.grass[0]}"/><stop offset="100%" stop-color="${c.grass[1]}"/>
+          </linearGradient>
+          <clipPath id="${uid}Fair"><path d="M200 322 L6 196 Q200 52 394 196 Z"/></clipPath>
+        </defs>
+        <rect width="400" height="355" fill="${c.foul}"/>
+        <rect width="400" height="128" fill="url(#${uid}Sky)"/>
+        ${stadiumSceneSvg(teamId, c)}
+        <path d="M0 128 Q200 84 400 128 L400 96 Q200 56 0 96 Z" fill="${c.stand}"/>
+        ${crowd}
+        <g stroke="#f8fafc" stroke-width="2.4"><path d="M16 118 v-34 M384 118 v-34"/></g>
+        <g fill="#fef9c3"><circle cx="10" cy="80" r="3.4"/><circle cx="22" cy="80" r="3.4"/><circle cx="378" cy="80" r="3.4"/><circle cx="390" cy="80" r="3.4"/></g>
+        <rect x="138" y="50" width="124" height="30" rx="5" fill="#0f172a" stroke="${c.wall}" stroke-width="2.4"/>
+        <text x="200" y="64" text-anchor="middle" font-size="13.5" font-weight="900" fill="#ffffff">${c.icon} ${c.name}</text>
+        <text x="200" y="76" text-anchor="middle" font-size="8" font-weight="800" fill="#fde68a">HOME OF ${teamId}</text>
+        <path d="M200 322 L6 196 Q200 52 394 196 Z" fill="url(#${uid}Grass)"/>
+        <g clip-path="url(#${uid}Fair)">${stripes}
+          <path d="M6 196 Q200 52 394 196" fill="none" stroke="${c.dirt}" stroke-width="15" opacity="0.75"/>
+        </g>
+        <path d="M6 196 Q200 52 394 196" fill="none" stroke="${c.wall}" stroke-width="9"/>
+        <path d="M6 196 Q200 52 394 196" fill="none" stroke="#facc15" stroke-width="1.8" stroke-dasharray="12 9" opacity="0.85"/>
+        <text x="62" y="158" font-size="15">${c.icon}</text><text x="326" y="158" font-size="15">${c.icon}</text>
+        <line x1="200" y1="320" x2="8" y2="194" stroke="#ffffff" stroke-width="2.4"/>
+        <line x1="200" y1="320" x2="392" y2="194" stroke="#ffffff" stroke-width="2.4"/>
+        <polygon points="200,332 350,229 200,170 50,229" fill="${c.dirt}"/>
+        <polygon points="200,314 328,229 200,186 72,229" fill="url(#${uid}Grass)"/>
+        <path d="M200 320 L340 229 L200 180 L61 229 Z" fill="none" stroke="${c.dirt}" stroke-width="13" stroke-linejoin="round"/>
+        <ellipse cx="200" cy="322" rx="26" ry="11" fill="${c.dirt}"/>
+        <ellipse cx="200" cy="233" rx="21" ry="9.5" fill="${c.dirt}"/>
+        <rect x="192" y="229" width="16" height="3.6" rx="1.6" fill="#ffffff"/>
+        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(340,229) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
+        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(200,180) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
+        <rect x="-5.5" y="-5.5" width="11" height="11" transform="translate(61,229) rotate(45)" fill="#ffffff" stroke="#cbd5e1"/>
+        <polygon points="193,316 207,316 205,325 195,325" fill="#ffffff" stroke="#cbd5e1"/>
+        <rect x="146" y="334" width="34" height="11" rx="3" fill="${c.wall}" opacity="0.9"/>
+        <rect x="220" y="334" width="34" height="11" rx="3" fill="${c.wall}" opacity="0.9"/>`;
+      }
+      function applyLiveStadium(homeTeam) {
+        const svg = document.getElementById("live-field-bg");
+        const img = document.getElementById("live-field-img");
+        if (img) img.hidden = true;
+        if (!svg || !homeTeam) return null;
+        const id = LIVE_STADIUMS[homeTeam.id] ? homeTeam.id : "SEAGULLS";
+        if (svg.dataset.stadium !== id) {
+          svg.innerHTML = stadiumSvg(id);
+          svg.dataset.stadium = id;
+        }
+        const field = document.getElementById("live-field");
+        if (field) field.dataset.stadium = id;
+        return LIVE_STADIUMS[id];
+      }
       const LIVE_INFIELD_ZONES = [
         { pos: "SS", x: 40, y: 55 }, { pos: "2B", x: 60, y: 55 }, { pos: "3B", x: 30, y: 66 },
         { pos: "1B", x: 70, y: 66 }, { pos: "P", x: 50, y: 64 }
@@ -8229,7 +8352,8 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         document.getElementById("live-result").style.display = "none";
         document.getElementById("live-result").innerHTML = "";
         document.getElementById("live-controls").style.display = "";
-        document.getElementById("live-matchup").textContent = `${ctx.sides.away.team.name} vs ${ctx.sides.home.team.name}・${ctx.label}`;
+        const stadium = applyLiveStadium(ctx.sides.home.team);
+        document.getElementById("live-matchup").textContent = `${ctx.sides.away.team.short} vs ${ctx.sides.home.team.short}${stadium ? "・" + stadium.icon + stadium.name : ""}・${String(ctx.label || "").replace("例行賽第", "第")}`;
         document.getElementById("live-pbp").innerHTML = "";
         document.getElementById("live-field").classList.toggle("noanim", !liveAnimOn());
         liveEls.clear();
