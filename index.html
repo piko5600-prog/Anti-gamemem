@@ -1197,22 +1197,22 @@
     .live-pbp > div:first-child { color: #f8fafc; font-weight: 800; font-size: 12.5px; }
     .live-pbp .pbp-latest { color: #f8fafc; font-weight: 800; font-size: 12.5px; }
     .live-pbp .pbp-score { color: #fbbf24; font-weight: 900; }
-    /* v26: 左下打者／右下投手白底資訊框（參考圖），疊在球場角落 */
+    /* v27: 左下打者／右下投手小資訊框，縮小半透明不擋比賽畫面 */
     .live-pcard {
-      position: absolute; bottom: 6px; z-index: 9; width: 43%; max-width: 168px;
-      background: rgba(255,255,255,0.96); border: 1.5px solid #334155; border-radius: 6px;
-      padding: 4px 7px 5px; font-size: 10px; color: #1e293b; line-height: 1.45;
-      box-shadow: 0 3px 10px rgba(0,0,0,0.45); pointer-events: none;
+      position: absolute; bottom: 4px; z-index: 9; width: 31%; max-width: 118px;
+      background: rgba(255,255,255,0.86); border: 1px solid rgba(51,65,85,0.7); border-radius: 5px;
+      padding: 2px 5px 3px; font-size: 9px; color: #1e293b; line-height: 1.35;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35); pointer-events: none;
     }
-    #live-batter-card { left: 6px; }
-    #live-pitcher-card { right: 6px; }
-    .live-pcard .pc-tag { display: block; font-size: 9px; font-weight: 900; border-radius: 3px; padding: 0 5px; background: #b91c1c; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .live-pcard.pit .pc-tag { background: #1d4ed8; }
-    .live-pcard .pc-name { background: transparent; margin-top: 1px; font-size: 13px; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .live-pcard .pc-row { display: flex; justify-content: space-between; gap: 4px; }
+    #live-batter-card { left: 4px; }
+    #live-pitcher-card { right: 4px; }
+    .live-pcard .pc-tag { display: block; font-size: 8px; font-weight: 900; border-radius: 3px; padding: 0 4px; background: rgba(185,28,28,0.92); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-pcard.pit .pc-tag { background: rgba(29,78,216,0.92); }
+    .live-pcard .pc-name { background: transparent; margin-top: 1px; font-size: 11px; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-pcard .pc-row { display: flex; justify-content: space-between; gap: 3px; }
     .live-pcard .pc-row span { white-space: nowrap; flex: none; color: #64748b; font-weight: 700; }
     .live-pcard .pc-row b { color: #0f172a; text-align: right; white-space: nowrap; }
-    .live-pcard .pc-pitches { font-size: 13px; color: #b91c1c; }
+    .live-pcard .pc-pitches { font-size: 11px; color: #b91c1c; }
     .live-controls { display: flex; gap: 6px; flex-wrap: wrap; }
     .live-cbtn {
       flex: 1; border: 1px solid #334155; background: #132236; color: #e2e8f0;
@@ -8431,10 +8431,9 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const bEl = document.getElementById("live-batter-card");
         if (bEl) {
           bEl.innerHTML = `
-            <span class="pc-tag">🏏 打者・${slotIdx + 1} 棒 ${esc(slot.pos)}・${esc(bat.team.short)}</span>
+            <span class="pc-tag">🏏 ${slotIdx + 1} 棒 ${esc(slot.pos)}・${esc(bat.team.short)}</span>
             <div class="pc-name">${esc(batter.name)}${batter.isForeign ? " 🌎" : ""}</div>
-            <div class="pc-row"><span>今日</span><b>${bs.ab} 打數 ${bs.h} 安・${bs.rbi} 打點${bs.hr ? `・${bs.hr} 轟` : ""}${bs.bb ? `・${bs.bb} 保送` : ""}${bs.so ? `・${bs.so} K` : ""}</b></div>
-            <div class="pc-row"><span>球季</span><b>打率 ${formatAvg((bSeason.h || 0) + bs.h, (bSeason.ab || 0) + bs.ab)}・${(bSeason.hr || 0) + bs.hr} 轟・${(bSeason.rbi || 0) + bs.rbi} 打點</b></div>`;
+            <div class="pc-row"><b>${formatAvg((bSeason.h || 0) + bs.h, (bSeason.ab || 0) + bs.ab)}・${(bSeason.hr || 0) + bs.hr}轟・${(bSeason.rbi || 0) + bs.rbi}打點</b></div>`;
         }
         const pitcher = def.plan.byId.get(def.curPitcherId);
         const pEl = document.getElementById("live-pitcher-card");
@@ -8442,12 +8441,9 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           const ps = liveStat(def, pitcher);
           const pSeason = pitcher.stats || {};
           pEl.innerHTML = `
-            <span class="pc-tag">⚾ 投手・${esc(def.plan.roleLabel.get(pitcher.id) || "中繼")}・${esc(def.team.short)}</span>
+            <span class="pc-tag">⚾ ${esc(def.plan.roleLabel.get(pitcher.id) || "中繼")}・${esc(def.team.short)}</span>
             <div class="pc-name">${esc(pitcher.name)}${pitcher.isForeign ? " 🌎" : ""}</div>
-            <div class="pc-row"><span>用球數</span><b class="pc-pitches">${ps.pitches} 球</b></div>
-            <div class="pc-row"><span>今日</span><b>${formatIp(ps.outs)} 局・${ps.so} K・B${ctx.count.b} S${ctx.count.s}</b></div>
-            <div class="pc-row"><span>失分</span><b>${ps.runs}（自責 ${ps.er}）</b></div>
-            <div class="pc-row"><span>球季</span><b>防禦率 ${formatEra(pSeason.er || 0, pSeason.outs || 0)}・${pSeason.w || 0} 勝 ${pSeason.l || 0} 敗${pSeason.sv ? `・${pSeason.sv} 救援` : ""}</b></div>`;
+            <div class="pc-row"><span>用球</span><b class="pc-pitches">${ps.pitches}球</b><span>防禦率</span><b>${formatEra(pSeason.er || 0, pSeason.outs || 0)}</b></div>`;
         }
       }
       function renderLiveAll(ctx) {
