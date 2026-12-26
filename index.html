@@ -7667,7 +7667,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       // 獵鷹青綠高地、巨象粉紅樂園。壘包/投手丘/本壘座標與 LIVE_POS_ART 對齊，
       // 公仔、資訊框、30 度斜平面不變；比賽依主場隊切換底圖。
       const LIVE_STADIUMS = {
-        SEAGULLS:  { name: "海港巨蛋球場", icon: "⚓", sky: ["#7dd3fc", "#0369a1"], scene: "#0c4a6e", stand: "#1d4ed8", wall: "#1e40af", grass: ["#4ade80", "#16a34a"], stripe: "#22c55e", dirt: "#d97706", foul: "#15803d" },
+        SEAGULLS:  { name: "海港巨蛋球場", icon: "⚓", sky: ["#a5d8ff", "#155e75"], scene: "#0c4a6e", stand: "#1d4ed8", wall: "#1e40af", grass: ["#4ade80", "#16a34a"], stripe: "#22c55e", dirt: "#d97706", foul: "#15803d" },
         LIONS:     { name: "帝國皇冠球場", icon: "👑", sky: ["#fca5a5", "#7f1d1d"], scene: "#450a0a", stand: "#b91c1c", wall: "#991b1b", grass: ["#86efac", "#15803d"], stripe: "#4ade80", dirt: "#b45309", foul: "#166534" },
         KNIGHTS:   { name: "紫晶城堡球場", icon: "🏰", sky: ["#c4b5fd", "#4c1d95"], scene: "#2e1065", stand: "#6d28d9", wall: "#5b21b6", grass: ["#6ee7b7", "#047857"], stripe: "#34d399", dirt: "#92400e", foul: "#065f46" },
         TIGERS:    { name: "熔焰叢林球場", icon: "🐯", sky: ["#fdba74", "#9a3412"], scene: "#431407", stand: "#c2410c", wall: "#9a3412", grass: ["#bef264", "#65a30d"], stripe: "#a3e635", dirt: "#c2703d", foul: "#4d7c0f" },
@@ -7681,7 +7681,22 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           <path d="M18 88 l10 -34 l3 0 l3 34 z M24 54 l26 6 M50 60 l0 12" stroke="${c.scene}" stroke-width="3" fill="${c.scene}"/>
           <path d="M330 90 l14 -44 l5 44 z" fill="#f8fafc"/><rect x="337" y="40" width="10" height="8" fill="#facc15"/><path d="M330 74 h24 l-3 8 h-18 z" fill="#dc2626"/>
           <path d="M120 30 q6 -6 12 0 q6 -6 12 0 M250 22 q5 -5 10 0 q5 -5 10 0 M292 40 q5 -5 10 0 q5 -5 10 0" stroke="#ffffff" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-          <path d="M86 90 l34 0 l-6 8 h-22 z M100 90 v-14 h14 v14" fill="${c.scene}"/>`;
+          <path d="M86 90 l34 0 l-6 8 h-22 z M100 90 v-14 h14 v14" fill="${c.scene}"/>
+          <g fill="none" stroke="#e0f2fe" stroke-width="3" opacity="0.65">
+            <path d="M-24 112 Q200 -84 424 112"/>
+            <path d="M-10 112 Q200 -38 410 112" opacity="0.7"/>
+            <path d="M14 112 Q200 2 386 112" opacity="0.55"/>
+          </g>
+          <g stroke="#bae6fd" stroke-width="2" opacity="0.5">
+            <path d="M200 6 L40 96 M200 6 L110 78 M200 6 L290 78 M200 6 L360 96 M200 6 L200 72"/>
+          </g>
+          <ellipse cx="200" cy="18" rx="52" ry="10" fill="none" stroke="#fef9c3" stroke-width="3" opacity="0.95"/>
+          <g fill="#fef9c3">
+            <circle cx="152" cy="16" r="3.2"/><circle cx="176" cy="11" r="3.2"/><circle cx="200" cy="10" r="3.4"/>
+            <circle cx="224" cy="11" r="3.2"/><circle cx="248" cy="16" r="3.2"/>
+            <circle cx="64" cy="52" r="2.6"/><circle cx="118" cy="30" r="2.6"/><circle cx="282" cy="30" r="2.6"/><circle cx="336" cy="52" r="2.6"/>
+          </g>
+          <path d="M150 24 L96 108 M250 24 L304 108" stroke="#fef9c3" stroke-width="10" opacity="0.10"/>`;
         if (id === "LIONS") return `
           <g fill="${c.scene}"><rect x="26" y="48" width="34" height="52"/><rect x="340" y="48" width="34" height="52"/>
           <path d="M20 50 a23 20 0 0 1 46 0 z"/><path d="M334 50 a23 20 0 0 1 46 0 z"/>
@@ -8354,7 +8369,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         document.getElementById("live-result").innerHTML = "";
         document.getElementById("live-controls").style.display = "";
         const stadium = applyLiveStadium(ctx.sides.home.team);
-        document.getElementById("live-matchup").textContent = `${ctx.sides.away.team.short} vs ${ctx.sides.home.team.short}${stadium ? "・" + stadium.icon + stadium.name : ""}・${String(ctx.label || "").replace("例行賽第", "第")}`;
+        document.getElementById("live-matchup").textContent = `${ctx.sides.away.team.short} vs ${ctx.sides.home.team.short}${stadium ? "・" + stadium.icon + stadium.name : ""}}`;
         document.getElementById("live-pbp").innerHTML = "";
         document.getElementById("live-field").classList.toggle("noanim", !liveAnimOn());
         liveEls.clear();
