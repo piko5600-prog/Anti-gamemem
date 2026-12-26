@@ -1532,6 +1532,7 @@
         [st.foreignPool100, st.u18Pool, st.draftPool, st.releasedFA, st.obLegends].forEach(arr => {
           if (Array.isArray(arr)) arr.forEach(p => { if (p && p.id) out.push(p); });
         });
+        (st.draftSignings || []).forEach(e => { if (e && e.player && e.player.id) out.push(e.player); }); // v52 待簽約
         return out;
       }
       function pickFreeAvatar(p, used) {
@@ -3062,6 +3063,7 @@
           half1Snapshot: null, // v51 上半季(前65場)戰績快照
           scouting: { currentMonthKey: "1-1", pendingRegion: null, reports: [] },
           draftEvent: null,
+          draftSignings: [], // v52 選秀名單待簽約（指名後不直接入隊）
           offseasonNegotiations: {
             season: 1,
             decisions: {}
@@ -3135,6 +3137,19 @@
         if (merged.draftEvent !== null && (typeof merged.draftEvent !== "object" || !Array.isArray(merged.draftEvent.order) || !Array.isArray(merged.draftEvent.picks))) {
           merged.draftEvent = null;
         }
+        // v52：選秀待簽約正規化（舊存檔補空清單）
+        if (!Array.isArray(merged.draftSignings)) merged.draftSignings = [];
+        merged.draftSignings = merged.draftSignings.filter(e => e && typeof e === "object" && e.player && e.player.id && merged.teams[e.teamId]);
+        merged.draftSignings.forEach(e => {
+          ensurePlayerStats(e.player);
+          e.player.squad = "DRAFT_UNSIGNED";
+          e.askBonus = Math.max(0, Number(e.askBonus) || 0);
+          e.askSalary = Math.max(60, Number(e.askSalary) || 80);
+          e.offerBonus = Math.max(0, Number(e.offerBonus) || Math.round(e.askBonus * 0.8));
+          e.offerSalary = Math.max(60, Number(e.offerSalary) || Math.round(e.askSalary * 0.85));
+          e.attempts = Math.max(0, Number(e.attempts) || 0);
+          e.agreed = !!e.agreed;
+        });
 
         Object.values(merged.teams).forEach(t => {
           if (t && Array.isArray(t.roster)) t.roster.forEach(ensurePlayerStats);
@@ -5597,75 +5612,177 @@
         if (p.isPitcher && team.roster.filter(x => x.isPitcher && pitchRoleOf(x) === pitchRoleOf(p)).length < 3) score += 2;
         return score;
       }
+      // ==================== v52：選秀名單待簽約制度 ====================
+      // 指名不受 60 人／育成名單限制；被選球員先進「待簽約」清單，
+      // 談妥簽約金＋年薪、確認簽約後才移入育成或 60 人正式名單。
+      function draftAskOf(p, round) {
+        const ovr = draftTrueOverall(p);
+        const baseBonus = [520, 340, 210, 130][Math.min(3, Math.max(0, round - 1))];
+        const bonus = Math.max(60, Math.round((baseBonus + Math.max(0, ovr - 58) * 14) / 10) * 10);
+        const salary = Math.max(70, Math.round((75 + Math.max(0, ovr - 55) * 2.2 + (4 - round) * 8) / 5) * 5);
+        return { bonus, salary };
+      }
+      function pendingSigningsOf(teamId) {
+        if (!Array.isArray(state.draftSignings)) state.draftSignings = [];
+        return state.draftSignings.filter(e => e.teamId === teamId);
+      }
       function applyDraftPick(teamId, p, opts) {
         const ev = state.draftEvent;
         if (!ev) return false;
         const idx = state.draftPool.findIndex(x => x.id === p.id);
         if (idx === -1) return false;
         state.draftPool.splice(idx, 1);
-        const team = state.teams[teamId];
+        const per = ev.order.length || 6;
+        const round = Math.floor(ev.picks.length / per) + 1;
         p.team = teamId;
+        p.squad = "DRAFT_UNSIGNED";
         p.rookieCandidate = true; // v50 最佳新人資格（選秀入隊）
         p.stats = createEmptyStats();
-        const toDev = !!(opts && opts.toDev) && devListOf(teamId).length < DEV_LIMIT;
-        if (toDev) {
-          p.squad = "DEV";
-          devListOf(teamId).push(p);
-        } else {
-          p.squad = "FARM";
-          team.roster.push(p);
-        }
-        if (teamId !== "SEAGULLS" && team.roster.length > 62) {
-          // AI 球隊編制保護：釋出最弱二軍球員至自由市場，避免名單無限膨脹
-          const farm = team.roster.filter(x => x.squad === "FARM" && !x.isStar && x.id !== p.id)
-            .sort((a, b) => draftTrueOverall(a) - draftTrueOverall(b));
-          if (farm.length) {
-            const rel = farm[0];
-            team.roster = team.roster.filter(x => x.id !== rel.id);
-            rel.team = "FREE_AGENT";
-            state.releasedFA.unshift(rel);
-          }
-        }
-        const per = ev.order.length || 6;
-        ev.picks.push({ round: Math.floor(ev.picks.length / per) + 1, pickNo: ev.picks.length + 1, teamId, playerId: p.id, name: p.name, pos: p.pos, dev: toDev });
+        const ask = draftAskOf(p, round);
+        if (!Array.isArray(state.draftSignings)) state.draftSignings = [];
+        state.draftSignings.push({
+          player: p, teamId, season: state.season, round, pickNo: ev.picks.length + 1,
+          askBonus: ask.bonus, askSalary: ask.salary,
+          offerBonus: Math.round(ask.bonus * 0.8 / 10) * 10,
+          offerSalary: Math.max(60, Math.round(ask.salary * 0.85 / 5) * 5),
+          attempts: 0, agreed: false, agreedBonus: 0, agreedSalary: 0, lastMsg: ""
+        });
+        ev.picks.push({ round, pickNo: ev.picks.length + 1, teamId, playerId: p.id, name: p.name, pos: p.pos, dev: false, pending: true });
         if (ev.picks.length >= per * 4 || state.draftPool.length === 0) {
           ev.done = true;
-          logNews(`🎓 【選秀會落幕】第 ${state.season} 季新人選秀完成，共 ${ev.picks.length} 名新秀獲指名，未獲指名者續留次年選秀池。`);
+          logNews(`🎓 【選秀會落幕】第 ${state.season} 季新人選秀完成，共 ${ev.picks.length} 名新秀獲指名進入各隊「待簽約」名單，談妥簽約後才正式入隊；未獲指名者續留次年選秀池。`);
+          processAIDraftSignings();
         }
         return true;
+      }
+      // 談判：出價達要求全額必成；低於要求依比例判定，失敗球員加價
+      function negotiateDraftSigning(pid, mode) {
+        const e = (state.draftSignings || []).find(x => x.teamId === "SEAGULLS" && x.player.id === pid);
+        if (!e) return { ok: false, msg: "該球員不在待簽約名單中。" };
+        if (e.agreed) return { ok: false, msg: "已談妥條件，請選擇登錄育成或 60 人正式名單完成簽約。" };
+        if (mode === "raise") {
+          e.offerBonus = Math.min(e.askBonus, Math.round(e.offerBonus * 1.1 / 10) * 10);
+          e.offerSalary = Math.min(e.askSalary, Math.max(e.offerSalary + 5, Math.round(e.offerSalary * 1.08 / 5) * 5));
+          e.lastMsg = `球團加碼：簽約金 ${e.offerBonus} 萬／年薪 ${e.offerSalary} 萬，等待球員回覆…`;
+          return { ok: true, raised: true, entry: e, msg: e.lastMsg };
+        }
+        if (mode === "full") { e.offerBonus = e.askBonus; e.offerSalary = e.askSalary; }
+        if (state.funds < e.offerBonus) return { ok: false, msg: `資金不足支付簽約金 ${e.offerBonus} 萬（目前 ${Math.round(state.funds).toLocaleString()} 萬）！` };
+        const ratio = (e.offerBonus / Math.max(1, e.askBonus) + e.offerSalary / Math.max(1, e.askSalary)) / 2;
+        const prob = ratio >= 0.999 ? 1 : ratio >= 0.95 ? 0.85 : ratio >= 0.88 ? 0.6 : ratio >= 0.8 ? 0.35 : 0.12;
+        e.attempts += 1;
+        if (Math.random() < prob) {
+          e.agreed = true;
+          e.agreedBonus = e.offerBonus;
+          e.agreedSalary = e.offerSalary;
+          e.lastMsg = `🤝 談妥！簽約金 ${e.agreedBonus} 萬／年薪 ${e.agreedSalary} 萬，請選擇登錄育成或 60 人正式名單。`;
+          logNews(`✍️ 【選秀簽約談妥】${state.teams.SEAGULLS.name}與第 ${e.round} 輪指名【${e.player.name}】談妥簽約金 ${e.agreedBonus} 萬、年薪 ${e.agreedSalary} 萬，待登錄名單。`);
+          return { ok: true, agreed: true, entry: e, msg: e.lastMsg };
+        }
+        const bump = 1.05 + Math.random() * 0.06;
+        e.askBonus = Math.round(e.askBonus * bump / 10) * 10;
+        e.askSalary = Math.round(e.askSalary * bump / 5) * 5;
+        e.lastMsg = `❌ 球員婉拒目前報價並加價：要求簽約金 ${e.askBonus} 萬／年薪 ${e.askSalary} 萬（已談判 ${e.attempts} 次）。`;
+        return { ok: true, agreed: false, entry: e, msg: e.lastMsg };
+      }
+      // 確認簽約登錄：toDev=true 育成，false 60 人正式名單（二軍）
+      function finalizeDraftSigning(pid, toDev) {
+        const list = state.draftSignings || [];
+        const idx = list.findIndex(x => x.teamId === "SEAGULLS" && x.player.id === pid);
+        if (idx === -1) return { ok: false, msg: "該球員不在待簽約名單中。" };
+        const e = list[idx];
+        if (!e.agreed) return { ok: false, msg: "尚未談妥簽約條件，請先完成談判。" };
+        const me = state.teams.SEAGULLS;
+        if (toDev && devListOf("SEAGULLS").length >= DEV_LIMIT) {
+          return { ok: false, msg: `育成培訓名單已滿 ${DEV_LIMIT} 人！請先至陣容模組移出／釋出育成球員騰位，或改登錄 60 人正式名單。球員保留在待簽約名單。` };
+        }
+        if (!toDev && me.roster.length >= 60) {
+          return { ok: false, msg: "60 人正式名單已滿！請先至陣容模組將球員移入育成或釋出騰位，或改登錄育成名單。球員保留在待簽約名單。" };
+        }
+        if (state.funds < e.agreedBonus) return { ok: false, msg: `資金不足支付簽約金 ${e.agreedBonus} 萬！` };
+        list.splice(idx, 1);
+        const p = e.player;
+        p.salary = e.agreedSalary;
+        p.team = "SEAGULLS";
+        if (toDev) { p.squad = "DEV"; devListOf("SEAGULLS").push(p); }
+        else { p.squad = "FARM"; me.roster.push(p); }
+        pushLedger("playerSal", e.agreedBonus, `選秀簽約金 ${p.name}`);
+        logNews(`✍️ 【選秀簽約完成】${me.name}正式簽下第 ${e.round} 輪指名【${p.name}】（簽約金 ${e.agreedBonus} 萬、年薪 ${e.agreedSalary} 萬），登錄${toDev ? "育成培訓名單" : "60 人正式名單（二軍）"}！`);
+        return { ok: true, player: p, entry: e, toDev: !!toDev };
+      }
+      function waiveDraftSigning(pid) {
+        const list = state.draftSignings || [];
+        const idx = list.findIndex(x => x.teamId === "SEAGULLS" && x.player.id === pid);
+        if (idx === -1) return { ok: false, msg: "該球員不在待簽約名單中。" };
+        const [e] = list.splice(idx, 1);
+        const p = e.player;
+        p.team = "DRAFT_POOL"; p.squad = "FARM"; p.rookieCandidate = false;
+        state.draftPool.unshift(p);
+        logNews(`🎓 【放棄簽約權】${state.teams.SEAGULLS.name}放棄第 ${e.round} 輪指名【${p.name}】的簽約權，球員返回選秀池。`);
+        return { ok: true, player: p };
+      }
+      // AI 隊伍自動談判簽約：多數談成，登錄育成（後段輪次／名單滿）或正式名單；談不攏保留待簽約下週再談
+      function processAIDraftSignings() {
+        if (!Array.isArray(state.draftSignings)) return 0;
+        let signed = 0;
+        [...state.draftSignings].filter(e => e.teamId !== "SEAGULLS").forEach(e => {
+          const team = state.teams[e.teamId];
+          if (!team) return;
+          e.attempts += 1;
+          const ratio = 0.88 + Math.random() * 0.14;
+          if (Math.random() < 0.12 && e.attempts < 3) {
+            e.askBonus = Math.round(e.askBonus * 1.06 / 10) * 10;
+            e.askSalary = Math.round(e.askSalary * 1.06 / 5) * 5;
+            return; // 談不攏，保留待簽約
+          }
+          const p = e.player;
+          p.salary = Math.max(60, Math.round(e.askSalary * ratio / 5) * 5);
+          p.team = e.teamId;
+          const toDev = devListOf(e.teamId).length < DEV_LIMIT && (e.round >= 3 || team.roster.length >= 60);
+          if (toDev) { p.squad = "DEV"; devListOf(e.teamId).push(p); }
+          else {
+            p.squad = "FARM";
+            team.roster.push(p);
+            if (team.roster.length > 62) {
+              const farm = team.roster.filter(x => x.squad === "FARM" && !x.isStar && x.id !== p.id)
+                .sort((a, b) => draftTrueOverall(a) - draftTrueOverall(b));
+              if (farm.length) {
+                const rel = farm[0];
+                team.roster = team.roster.filter(x => x.id !== rel.id);
+                rel.team = "FREE_AGENT";
+                state.releasedFA.unshift(rel);
+              }
+            }
+          }
+          state.draftSignings = state.draftSignings.filter(x => x !== e);
+          signed += 1;
+          logNews(`✍️ 【選秀簽約】${team.name}簽下第 ${e.round} 輪指名【${p.name}】（年薪 ${p.salary} 萬），登錄${toDev ? "育成名單" : "正式名單"}。`);
+        });
+        return signed;
       }
       function draftProcessOnePick() {
         const ev = state.draftEvent;
         if (!ev || ev.done) return null;
         const teamId = draftCurrentTeamId();
         if (!teamId) return null;
-        if (state.draftPool.length === 0) { ev.done = true; return null; }
+        if (state.draftPool.length === 0) { ev.done = true; processAIDraftSignings(); return null; }
         if (teamId === "SEAGULLS") return null; // 玩家回合由 draftUserPick 處理
         const team = state.teams[teamId];
         const scored = state.draftPool.map(p => ({ p, s: draftAIScore(team, p) })).sort((a, b) => b.s - a.s);
         if (!scored.length) { ev.done = true; return null; }
-        // AI 育成運用：後段輪次（第 3、4 輪）指名優先入育成培養，正式名單滿額亦入育成
-        const round = Math.floor(ev.picks.length / (ev.order.length || 6)) + 1;
-        const toDev = devListOf(teamId).length < DEV_LIMIT && (round >= 3 || team.roster.length >= 60);
-        applyDraftPick(teamId, scored[0].p, { toDev });
+        applyDraftPick(teamId, scored[0].p, {});
         return ev.picks[ev.picks.length - 1];
       }
       function draftUserPick(pid, toDev) {
         const ev = state.draftEvent;
         if (!ev || ev.done) return { ok: false, msg: "選秀尚未開始或已結束。" };
         if (draftCurrentTeamId() !== "SEAGULLS") return { ok: false, msg: "還沒輪到你的球團指名。" };
-        const me = state.teams.SEAGULLS;
-        let useDev = !!toDev;
-        if (useDev && devListOf("SEAGULLS").length >= DEV_LIMIT) return { ok: false, msg: `育成培訓名單已滿 ${DEV_LIMIT} 人，請改登錄正式名單或先調整育成名單。` };
-        if (!useDev && me.roster.length >= 60) {
-          // 正式名單滿額自動改登錄育成（有名額時），不再卡死指名
-          if (devListOf("SEAGULLS").length < DEV_LIMIT) useDev = true;
-          else return { ok: false, msg: "正式名單已滿 60 人且育成名單已滿，請先至陣容模組調整名單再指名。" };
-        }
+        // v52：指名不受 60 人／育成名單限制，先進待簽約名單
         const p = state.draftPool.find(x => x.id === pid);
         if (!p) return { ok: false, msg: "該球員已被其他球隊選走。" };
-        applyDraftPick("SEAGULLS", p, { toDev: useDev });
-        return { ok: true, player: p, toDev: useDev };
+        applyDraftPick("SEAGULLS", p, {});
+        const entry = pendingSigningsOf("SEAGULLS").find(e => e.player.id === pid);
+        return { ok: true, player: p, entry, toDev: false };
       }
       function draftFastForward() {
         const made = [];
@@ -5685,21 +5802,17 @@
           if (state.draftPool.length === 0) { ev.done = true; break; }
           if (draftCurrentTeamId() === "SEAGULLS") {
             const team = state.teams.SEAGULLS;
-            if (team.roster.length >= 60 && devListOf("SEAGULLS").length >= DEV_LIMIT) {
-              const per = ev.order.length || 6;
-              ev.picks.push({ round: Math.floor(ev.picks.length / per) + 1, pickNo: ev.picks.length + 1, teamId: "SEAGULLS", playerId: null, name: "（滿編放棄）", pos: "-" });
-              if (ev.picks.length >= per * 4) ev.done = true;
-              continue;
-            }
             const scored = state.draftPool.map(p => ({ p, s: draftAIScore(team, p) })).sort((a, b) => b.s - a.s);
             if (!scored.length) { ev.done = true; break; }
-            applyDraftPick("SEAGULLS", scored[0].p, { toDev: team.roster.length >= 60 });
+            applyDraftPick("SEAGULLS", scored[0].p, {}); // v52 不受名單限制，進待簽約
           } else if (!draftProcessOnePick()) break;
         }
         ev.done = true;
+        processAIDraftSignings();
       }
 
       function advanceNonRegularWeek() {
+        processAIDraftSignings(); // v52 AI 待簽約每週再談
         state.week += 1;
         if (state.week > 52) {
           startNextSeason();
@@ -5982,6 +6095,7 @@
           }
         });
         state.draftPool = state.draftPool.filter(p => p.age < 32);
+        (state.draftSignings || []).forEach(e => { e.player.age += 1; }); // v52 待簽約球員同樣長一歲
         Object.values(state.teams).forEach(tm => {
           const alive = [];
           tm.roster.forEach(p => {
@@ -6879,7 +6993,7 @@
           { mod: "training",   icon: "🏋️", title: "春訓特訓", sub: springOpen ? "集訓+20%" : "季中特訓", badge: springOpen ? "開放" : "", bCls: "ok" },
           { mod: "trade",      icon: "🤝", title: "球員交易", sub: tradeOpen ? `大限前${100 - state.regularGames}場` : "休市", badge: state.pendingTrades.length > 0 ? "待回覆" : "", bCls: "" },
           { mod: "foreign",    icon: "🌎", title: "外籍洋將", sub: `登錄 ${foreignCnt}/4人`, badge: `池${state.openForeignIds.length}`, bCls: "" },
-          { mod: "draft",      icon: "🎓", title: "球探部・選秀", sub: `已調查 ${state.draftPool.filter(p => scoutLevelOf(p) > 0).length} 人${state.scouting && state.scouting.pendingRegion ? "・派遣:" + state.scouting.pendingRegion : ""}`, badge: st === "DRAFT" ? "指名中" : "", bCls: "hot" },
+          { mod: "draft",      icon: "🎓", title: "球探部・選秀", sub: `已調查 ${state.draftPool.filter(p => scoutLevelOf(p) > 0).length} 人${state.scouting && state.scouting.pendingRegion ? "・派遣:" + state.scouting.pendingRegion : ""}`, badge: st === "DRAFT" ? "指名中" : (pendingSigningsOf("SEAGULLS").length ? `待簽約${pendingSigningsOf("SEAGULLS").length}` : ""), bCls: "hot" },
           { mod: "fa",         icon: "🆓", title: "自由市場", sub: `釋出池 ${state.releasedFA.length}人`, badge: state.releasedFA.length > 0 ? "可簽" : "", bCls: "ok" },
           { mod: "cheer",      icon: "💃", title: "啦啦隊", sub: `10人・預備${state.cheerReservePool.length}`, badge: ensureCheerSystem().pendingEvent ? "活動待回覆" : `人氣${fmtPop(chStats.avgPopExact)}`, bCls: "" },
           { mod: "finance",    icon: "💰", title: "財務收支", sub: `${state.funds.toLocaleString()}萬`, badge: "", bCls: "" },
@@ -6992,6 +7106,8 @@
           const p = t.roster.find(x => x.id === pid) || (t.development || []).find(x => x.id === pid);
           if (p) return p;
         }
+        const pending = (state.draftSignings || []).find(e => e.player && e.player.id === pid);
+        if (pending) return pending.player;
         return state.foreignPool100.find(x => x.id === pid)
           || state.u18Pool.find(x => x.id === pid)
           || state.draftPool.find(x => x.id === pid)
@@ -7717,6 +7833,42 @@
         return html;
       }
 
+
+      // v52：選秀名單待簽約卡（談判／登錄／放棄）
+      function draftSigningsHtml() {
+        const mine = pendingSigningsOf("SEAGULLS");
+        const aiPend = (state.draftSignings || []).filter(e => e.teamId !== "SEAGULLS").length;
+        if (!mine.length && !aiPend) return "";
+        const rows = mine.map(e => {
+          const p = e.player;
+          const negBtns = e.agreed ? `
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="btn-action btn-sm" style="background:#065f46;color:#d1fae5;flex:1;" data-draft-sign-dev="${p.id}">✍️ 簽約登錄育成（${devListOf("SEAGULLS").length}/${DEV_LIMIT}）</button>
+              <button type="button" class="btn-action btn-sm btn-green" style="flex:1;" data-draft-sign-roster="${p.id}">✍️ 簽約登錄60人名單（${state.teams.SEAGULLS.roster.length}/60）</button>
+            </div>` : `
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="btn-action btn-sm btn-green" style="flex:1;" data-draft-negotiate="${p.id}">🤝 提出報價談判</button>
+              <button type="button" class="btn-action btn-sm" style="background:#7c3aed;color:#fff;flex:1;" data-draft-raise="${p.id}">⬆️ 加碼10%</button>
+              <button type="button" class="btn-action btn-sm btn-gold" style="flex:1;" data-draft-full="${p.id}">💰 依要求全額簽下</button>
+            </div>`;
+          return `<div style="background:#0f1d30;border:1px solid ${e.agreed ? "#34d399" : "#f59e0b"};border-radius:8px;padding:6px 8px;">
+            <div class="row-between">
+              <div>${portraitHtml(p, "pc-avatar pc-avatar-sm")}<b>[${p.pos}] ${esc(p.name)}</b> <span style="color:#fbbf24;font-size:11px;">第${e.round}輪・${p.age}歲・OVR ${playerOVR(p)}</span></div>
+              <button type="button" class="btn-action btn-sm" style="background:#1e293b;" data-pcard="${p.id}">📊</button>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;">球員要求：簽約金 <b style="color:#fde047;">${e.askBonus.toLocaleString()}萬</b>／年薪 <b style="color:#fde047;">${e.askSalary.toLocaleString()}萬</b>　球團報價：簽約金 <b style="color:#7dd3fc;">${e.offerBonus.toLocaleString()}萬</b>／年薪 <b style="color:#7dd3fc;">${e.offerSalary.toLocaleString()}萬</b>${e.attempts ? `・已談判 ${e.attempts} 次` : ""}</div>
+            ${e.lastMsg ? `<div style="font-size:11px;color:${e.agreed ? "#6ee7b7" : "#fda4af"};font-weight:800;">${esc(e.lastMsg)}</div>` : ""}
+            ${negBtns}
+            <button type="button" class="btn-action btn-sm" style="background:#450a0a;color:#fca5a5;" data-draft-waive="${p.id}">放棄簽約權（返回選秀池）</button>
+          </div>`;
+        }).join("");
+        return `<div class="card-box" id="draft-signings-card" style="border-color:#f59e0b;">
+          <div class="row-between"><span style="font-weight:900;color:#fbbf24;">✍️ 選秀名單待簽約（我方 ${mine.length} 人）</span><span style="font-size:10.5px;color:#94a3b8;">資金 ${Math.round(state.funds).toLocaleString()}萬${aiPend ? `・他隊待簽約 ${aiPend} 人（AI自動談判）` : ""}</span></div>
+          <div style="font-size:10.5px;color:#94a3b8;">指名不受 60 人／育成名單限制，被選球員先進待簽約名單；與球員談妥簽約金＋年薪（低於要求可能被拒並加價），確認簽約後才選擇登錄育成或 60 人正式名單，名單滿時先騰位、球員保留待簽約。</div>
+          ${rows || `<div style="font-size:11px;color:#94a3b8;">我方目前無待簽約球員。</div>`}
+        </div>`;
+      }
+
       function buildModalHtml(key) {
         if (key === "schedule") {
           const st = getStandings();
@@ -8114,8 +8266,7 @@ const poolRows = state.draftPool.map(p => `
 <div>${scoutPlayerBasicsHtml(p)}</div>
 <div style="display:flex;gap:4px;">
 <button type="button" class="btn-action btn-sm" style="background:#1e293b;" data-pcard="${p.id}">📊</button>
-<button type="button" class="btn-action btn-sm btn-gold" data-draft-pick="${p.id}" ${isUserTurn? "": "disabled"}>指名</button>
-<button type="button" class="btn-action btn-sm" style="background:#065f46;color:#d1fae5;" data-draft-pick-dev="${p.id}" ${isUserTurn && devListOf("SEAGULLS").length < DEV_LIMIT? "": "disabled"}>指名入育成</button>
+<button type="button" class="btn-action btn-sm btn-gold" data-draft-pick="${p.id}" ${isUserTurn? "": "disabled"}>指名（待簽約）</button>
 </div>
 </div>
 ${scoutStatLineHtml(p)}
@@ -8128,8 +8279,8 @@ draftHtml = `
 <span style="font-weight:900;color:${ev.done? "#34d399": "#fde047"};">${ev.done? "✅ 選秀完成": `第 ${roundNow} 輪・第 ${ev.picks.length + 1} 指名`}</span>
 </div>
 <div style="font-size:10.5px;color:#94a3b8;">指名順序（戰績墊底先選・逐輪同順序）：${esc(orderNames)}</div>
-${ev.done? `<div style="font-size:11px;color:#6ee7b7;font-weight:800;">選秀結束！未獲指名的 ${state.draftPool.length} 名球員將續留下一年度選秀池。</div>`
-: isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到${esc(state.teams.SEAGULLS.name)}指名！在下方完整名單點「指名」登錄正式名單（${state.teams.SEAGULLS.roster.length}/60），或「指名入育成」放入育成培訓名單（${devListOf("SEAGULLS").length}/${DEV_LIMIT}，不占正式名額；正式滿額時指名自動入育成）。未調查者數據仍是概略值。</div>`
+${ev.done? `<div style="font-size:11px;color:#6ee7b7;font-weight:800;">選秀結束！獲指名球員進入各隊待簽約名單，談妥簽約後才正式入隊；未獲指名的 ${state.draftPool.length} 名球員將續留下一年度選秀池。</div>`
+: isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到${esc(state.teams.SEAGULLS.name)}指名！指名不受 60 人／育成名單限制，被選球員先進「待簽約」名單，之後再談簽約金與年薪、確認簽約才登錄育成或 60 人名單。未調查者數據仍是概略值。</div>`
 : `<div style="font-size:11px;color:#cbd5e1;">目前由${esc(curTeamId && state.teams[curTeamId] ? state.teams[curTeamId].name : "他隊")}選擇中…</div>
 <div style="display:flex;gap:6px;">
 <button type="button" class="btn-action btn-green" style="flex:1;" data-draft-next="1">▶ 揭曉下一指名</button>
@@ -8152,6 +8303,7 @@ ${draftPicksTableHtml(ev)}
 
 return `
 ${renderFacilityUpgradeCard("scouting", true)}
+${draftSigningsHtml()}
 ${draftHtml}
 ${dispatchHtml}
 ${reportsHtml}
@@ -8846,20 +8998,57 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
             return;
           }
 
-          const pickDraft = e.target.closest("[data-draft-pick],[data-draft-pick-dev]");
+          const pickDraft = e.target.closest("[data-draft-pick]");
           if (pickDraft) {
-            const toDev = pickDraft.hasAttribute("data-draft-pick-dev");
-            const res = draftUserPick(pickDraft.getAttribute(toDev ? "data-draft-pick-dev" : "data-draft-pick"), toDev);
+            const res = draftUserPick(pickDraft.getAttribute("data-draft-pick"));
             if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
             const rk = res.player;
             SoundFX.coin();
             renderAll();
             showActionResult({
               icon: "🎓",
-              title: "選秀指名成功",
-              body: res.toDev ? `指名簽下新秀【${rk.name}】，登錄育成培訓名單培養（不占正式名額）！` : `指名簽下新秀【${rk.name}】，編入二軍培養！`,
-              details: [["年齡", `${rk.age} 歲`], ["薪資", `${Number(rk.salary).toLocaleString()} 萬`], ["正式名單", `${state.teams.SEAGULLS.roster.length} / 60`], ["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
+              title: "選秀指名成功（待簽約）",
+              body: `指名新秀【${rk.name}】，已進入「選秀名單待簽約」清單，尚未入隊。請與球員談簽約金與年薪，確認簽約後再登錄育成或 60 人正式名單。`,
+              details: [["年齡", `${rk.age} 歲`], ["球員要求", res.entry ? `簽約金 ${res.entry.askBonus.toLocaleString()} 萬／年薪 ${res.entry.askSalary.toLocaleString()} 萬` : "-"], ["待簽約", `${pendingSigningsOf("SEAGULLS").length} 人`]]
             });
+            return;
+          }
+
+          const negBtn = e.target.closest("[data-draft-negotiate],[data-draft-raise],[data-draft-full]");
+          if (negBtn) {
+            const mode = negBtn.hasAttribute("data-draft-raise") ? "raise" : negBtn.hasAttribute("data-draft-full") ? "full" : "offer";
+            const pid = negBtn.getAttribute(mode === "raise" ? "data-draft-raise" : mode === "full" ? "data-draft-full" : "data-draft-negotiate");
+            const res = negotiateDraftSigning(pid, mode);
+            if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
+            if (res.agreed) SoundFX.coin();
+            renderAll();
+            showToast(res.msg);
+            return;
+          }
+          const signBtn = e.target.closest("[data-draft-sign-dev],[data-draft-sign-roster]");
+          if (signBtn) {
+            const toDev = signBtn.hasAttribute("data-draft-sign-dev");
+            const res = finalizeDraftSigning(signBtn.getAttribute(toDev ? "data-draft-sign-dev" : "data-draft-sign-roster"), toDev);
+            if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
+            SoundFX.coin();
+            renderAll();
+            showActionResult({
+              icon: "✍️",
+              title: "選秀簽約完成",
+              body: `正式簽下【${res.player.name}】，登錄${toDev ? "育成培訓名單" : "60 人正式名單（二軍）"}！`,
+              details: [["簽約金", `${res.entry.agreedBonus.toLocaleString()} 萬`], ["年薪", `${res.entry.agreedSalary.toLocaleString()} 萬`], ["正式名單", `${state.teams.SEAGULLS.roster.length} / 60`], ["育成名單", `${devListOf("SEAGULLS").length} / ${DEV_LIMIT}`]]
+            });
+            return;
+          }
+          const waiveBtn = e.target.closest("[data-draft-waive]");
+          if (waiveBtn) {
+            const pid = waiveBtn.getAttribute("data-draft-waive");
+            const e0 = pendingSigningsOf("SEAGULLS").find(x => x.player.id === pid);
+            if (e0 && !window.confirm(`確定放棄【${e0.player.name}】的簽約權嗎？球員將返回選秀池。`)) return;
+            const res = waiveDraftSigning(pid);
+            if (!res.ok) { showToast(`⚠️ ${res.msg}`); return; }
+            renderAll();
+            showToast(`🎓 已放棄【${res.player.name}】簽約權，球員返回選秀池。`);
             return;
           }
 
