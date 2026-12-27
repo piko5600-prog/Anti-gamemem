@@ -202,13 +202,13 @@
     .town-art-stage {
       position: relative;
       width: 100%;
-      aspect-ratio: 1520 / 1680; /* v58: 城鎮圖上下加大（天空＋公園前景） */
+      aspect-ratio: 912 / 1160; /* v59: 斜角度不規則城鎮圖，上下加大維持 */
       max-height: 100%;
     }
     @supports (width: 1cqw) {
       .town-art-stage {
-        width: min(100cqw, calc(100cqh * 0.904762));
-        height: min(100cqh, calc(100cqw / 0.904762));
+        width: min(100cqw, calc(100cqh * 0.786207));
+        height: min(100cqh, calc(100cqw / 0.786207));
         aspect-ratio: auto;
       }
     }
@@ -7083,19 +7083,20 @@
       let stadiumArt = null; // v32: 六隊 AI 球場底圖（assets.js 背景載入）
       // hit=[left,top,width,height] 為圖上建築邊界（百分比）；plate=[cx,cy] 為名牌中心（百分比，刻意錯位避免重疊）。
       const TOWN_ART_LAYOUT = {
-        schedule:   { hit: [31.8, 27.0, 36.3, 27.3], plate: [50.0, 55.0], plateW: 26.0, z: 1 },
-        facilities: { hit: [7.0, 11.6, 19.7, 15.7],  plate: [16.5, 26.5], plateW: 18.5, z: 5 },
-        draft:      { hit: [26.5, 10.9, 17.0, 12.7], plate: [35.0, 25.1], plateW: 18.5, z: 5 },
-        cheer:      { hit: [54.3, 11.3, 14.2, 12.7], plate: [61.5, 25.1], plateW: 20.0, z: 5 },
-        ob:         { hit: [74.5, 14.9, 18.7, 15.2], plate: [86.0, 29.3], plateW: 18.5, z: 5 },
-        training:   { hit: [3.9, 28.9, 17.6, 13.9],  plate: [12.5, 41.8], plateW: 18.5, z: 4 },
-        trade:      { hit: [80.0, 30.0, 17.7, 13.2], plate: [89.0, 42.5], plateW: 18.5, z: 4 },
-        roster:     { hit: [1.4, 44.4, 15.6, 16.0],  plate: [10.0, 57.8], plateW: 19.0, z: 4 },
-        foreign:    { hit: [79.8, 44.9, 16.8, 18.7], plate: [88.5, 61.6], plateW: 18.0, z: 4 },
-        fa:         { hit: [18.5, 60.3, 18.5, 11.9], plate: [27.4, 73.4], plateW: 18.5, z: 3 },
-        finance:    { hit: [41.8, 60.6, 16.4, 13.2], plate: [50.0, 74.7], plateW: 18.5, z: 3 },
-        system:     { hit: [64.6, 57.4, 14.5, 14.6], plate: [73.0, 72.4], plateW: 18.5, z: 3 },
-        coaches:    { hit: [1.2, 73.2, 20.2, 18.3],  plate: [11.3, 94.6], plateW: 20.0, z: 6 } // v58 教練團辦公室（左下公園新建築）
+        // v59: 斜角度（等角俯視）新城鎮圖，13 棟不規則分散、大小錯落，逐棟對位
+        schedule:   { hit: [40.0, 21.0, 37.0, 23.0], plate: [58.5, 45.5], plateW: 24.0, z: 1 },
+        facilities: { hit: [2.0, 5.0, 24.0, 21.0],   plate: [14.0, 27.5], plateW: 18.5, z: 5 },
+        draft:      { hit: [27.0, 3.0, 22.0, 16.0],  plate: [37.0, 20.0], plateW: 18.5, z: 5 },
+        cheer:      { hit: [58.0, 3.0, 27.0, 16.0],  plate: [71.5, 20.0], plateW: 18.5, z: 5 },
+        ob:         { hit: [82.0, 11.0, 18.0, 17.0], plate: [88.0, 29.5], plateW: 18.0, z: 5 },
+        training:   { hit: [0.0, 31.0, 23.0, 15.0],  plate: [11.0, 47.5], plateW: 18.5, z: 4 },
+        trade:      { hit: [80.0, 35.0, 20.0, 21.0], plate: [88.0, 57.5], plateW: 18.0, z: 4 },
+        roster:     { hit: [1.0, 52.0, 21.0, 16.0],  plate: [11.0, 69.5], plateW: 18.5, z: 4 },
+        foreign:    { hit: [59.0, 53.0, 22.0, 16.0], plate: [70.0, 70.5], plateW: 18.5, z: 4 },
+        fa:         { hit: [22.0, 66.0, 28.0, 19.0], plate: [36.0, 86.0], plateW: 18.5, z: 3 },
+        finance:    { hit: [54.0, 73.0, 22.0, 20.0], plate: [65.0, 94.0], plateW: 18.0, z: 3 },
+        system:     { hit: [77.0, 64.0, 22.0, 29.0], plate: [88.0, 94.0], plateW: 18.0, z: 3 },
+        coaches:    { hit: [0.0, 75.0, 24.0, 21.0],  plate: [11.0, 94.5], plateW: 20.0, z: 6 }
       };
       function loadTownArtAssets() {
         if (townArtLoadStarted) return;
@@ -7195,18 +7196,18 @@
           };
 
           const buildings = [
-            { mod: "coaches",    name: "教練團辦公室", icon: "🧢", x: 42,  y: 280, pw: 80, pinDx: 16, pinDy: -38, c: ["#fca5a5", "#ef4444", "#dc2626"], sub: (() => { const v = COACH_ROLES.filter(r => !ensureCoachOffice().staff[r.key]).length; return v > 0 ? `空缺${v}職・預備60` : "現任5位・預備60"; })() },
-            { mod: "facilities", name: "建設公司", icon: "🏗️", x: 54,  y: 70,  pw: 78, pinDx: 16, pinDy: -38, c: ["#fdba74", "#fb923c", "#f97316"], sub: "設施升級" },
-            { mod: "draft",      name: "球探部",   icon: "🔭", x: 142, y: 56,  pw: 80, pinDx: 16, pinDy: -38, c: ["#c4b5fd", "#a78bfa", "#8b5cf6"], sub: `Lv.${fac.scouting || 1}・${state.scouting && state.scouting.pendingRegion ? "派遣:" + state.scouting.pendingRegion : "已調查 " + state.draftPool.filter(p => scoutLevelOf(p) > 0).length + "人"}` },
-            { mod: "cheer",      name: "應援舞台", icon: "💃", x: 280, y: 56,  pw: 78, pinDx: 16, pinDy: -38, c: ["#f9a8d4", "#f472b6", "#ec4899"], sub: `Lv.${fac.cheerStage || 1}・人氣 ${fmtPop(ch.avgPopExact)} ${ch.trend > 0 ? "↑" : ch.trend < 0 ? "↓" : "→"}${fmtSigned1(ch.trend)}` },
-            { mod: "ob",         name: "榮耀紀念館", icon: "🏆", x: 368, y: 70, pw: 84, pinDx: -16, pinDy: -38, c: ["#fde68a", "#facc15", "#eab308"], sub: `${state.obLegends.length} 位傳奇` },
-            { mod: "training",   name: "訓練中心", icon: "🏋️", x: 46,  y: 144, pw: 78, pinDx: 16, pinDy: -38, c: ["#6ee7b7", "#34d399", "#10b981"], sub: `Lv.${fac.training || 1}・春訓/特訓` },
-            { mod: "trade",      name: "交易中心", icon: "🤝", x: 376, y: 144, pw: 78, pinSide: "left", pinDx: -16, pinDy: -38, c: ["#fcd34d", "#fbbf24", "#f59e0b"], sub: stCode === "REGULAR" && state.regularGames < 100 ? `大限前 ${100 - state.regularGames} 場` : "球員交易" },
-            { mod: "roster",     name: "球員宿舍", icon: "🏠", x: 60,  y: 228, pw: 78, pinSide: "left", pinDx: 20, pinDy: -35, c: ["#93c5fd", "#60a5fa", "#3b82f6"], sub: `Lv.${fac.medical || 1}・編制 ${me.roster.length}/60` },
-            { mod: "foreign",    name: "洋將公寓", icon: "🌎", x: 362, y: 228, pw: 78, pinDx: -16, pinDy: -38, c: ["#5eead4", "#2dd4bf", "#14b8a6"], sub: `登錄 ${foreignCnt}/4 人` },
-            { mod: "fa",         name: "自由市場", icon: "🆓", x: 126, y: 268, pw: 78, pinDx: -18, pinDy: -38, c: ["#bef264", "#a3e635", "#84cc16"], sub: `釋出池 ${state.releasedFA.length} 人` },
-            { mod: "finance",    name: "財務中心", icon: "💰", x: 210, y: 276, pw: 78, pinDx: 16, pinDy: -38, c: ["#67e8f9", "#22d3ee", "#06b6d4"], sub: "收支明細" },
-            { mod: "system",     name: "球團辦公室", icon: "💾", x: 294, y: 268, pw: 84, pinDx: 16, pinDy: -38, c: ["#a5b4fc", "#818cf8", "#6366f1"], sub: `第${Math.min(20, state.season)} 季存檔` }
+            { mod: "coaches",    name: "教練團辦公室", icon: "🧢", x: 48,  y: 282, pw: 80, pinDx: 16, pinDy: -38, c: ["#fca5a5", "#ef4444", "#dc2626"], sub: (() => { const v = COACH_ROLES.filter(r => !ensureCoachOffice().staff[r.key]).length; return v > 0 ? `空缺${v}職・預備60` : "現任5位・預備60"; })() },
+            { mod: "facilities", name: "建設公司", icon: "🏗️", x: 62,  y: 58,  pw: 78, pinDx: 16, pinDy: -38, c: ["#fdba74", "#fb923c", "#f97316"], sub: "設施升級" },
+            { mod: "draft",      name: "球探部",   icon: "🔭", x: 156,  y: 42,  pw: 80, pinDx: 16, pinDy: -38, c: ["#c4b5fd", "#a78bfa", "#8b5cf6"], sub: `Lv.${fac.scouting || 1}・${state.scouting && state.scouting.pendingRegion ? "派遣:" + state.scouting.pendingRegion : "已調查 " + state.draftPool.filter(p => scoutLevelOf(p) > 0).length + "人"}` },
+            { mod: "cheer",      name: "應援舞台", icon: "💃", x: 302,  y: 44,  pw: 78, pinDx: 16, pinDy: -38, c: ["#f9a8d4", "#f472b6", "#ec4899"], sub: `Lv.${fac.cheerStage || 1}・人氣 ${fmtPop(ch.avgPopExact)} ${ch.trend > 0 ? "↑" : ch.trend < 0 ? "↓" : "→"}${fmtSigned1(ch.trend)}` },
+            { mod: "ob",         name: "榮耀紀念館", icon: "🏆", x: 372,  y: 72, pw: 84, pinDx: -16, pinDy: -38, c: ["#fde68a", "#facc15", "#eab308"], sub: `${state.obLegends.length} 位傳奇` },
+            { mod: "training",   name: "訓練中心", icon: "🏋️", x: 48,  y: 132, pw: 78, pinDx: 16, pinDy: -38, c: ["#6ee7b7", "#34d399", "#10b981"], sub: `Lv.${fac.training || 1}・春訓/特訓` },
+            { mod: "trade",      name: "交易中心", icon: "🤝", x: 378,  y: 152, pw: 78, pinSide: "left", pinDx: -16, pinDy: -38, c: ["#fcd34d", "#fbbf24", "#f59e0b"], sub: stCode === "REGULAR" && state.regularGames < 100 ? `大限前 ${100 - state.regularGames} 場` : "球員交易" },
+            { mod: "roster",     name: "球員宿舍", icon: "🏠", x: 52,  y: 202, pw: 78, pinSide: "left", pinDx: 20, pinDy: -35, c: ["#93c5fd", "#60a5fa", "#3b82f6"], sub: `Lv.${fac.medical || 1}・編制 ${me.roster.length}/60` },
+            { mod: "foreign",    name: "洋將公寓", icon: "🌎", x: 294,  y: 204, pw: 78, pinDx: -16, pinDy: -38, c: ["#5eead4", "#2dd4bf", "#14b8a6"], sub: `登錄 ${foreignCnt}/4 人` },
+            { mod: "fa",         name: "自由市場", icon: "🆓", x: 150,  y: 248, pw: 78, pinDx: -18, pinDy: -38, c: ["#bef264", "#a3e635", "#84cc16"], sub: `釋出池 ${state.releasedFA.length} 人` },
+            { mod: "finance",    name: "財務中心", icon: "💰", x: 272,  y: 262, pw: 78, pinDx: 16, pinDy: -38, c: ["#67e8f9", "#22d3ee", "#06b6d4"], sub: "收支明細" },
+            { mod: "system",     name: "球團辦公室", icon: "💾", x: 368,  y: 248, pw: 84, pinDx: 16, pinDy: -38, c: ["#a5b4fc", "#818cf8", "#6366f1"], sub: `第${Math.min(20, state.season)} 季存檔` }
           ];
 
           const stadPin = pins.schedule;
@@ -7266,6 +7267,7 @@
               <polygon points="210,10 414,160 210,312 6,160" fill="url(#townGrid)"/>
               <ellipse cx="210" cy="158" rx="112" ry="70" fill="none" stroke="#d7e3ee" stroke-width="11"/>
               <ellipse cx="210" cy="158" rx="112" ry="70" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-dasharray="7 7"/>
+              <path d="M150,40 C190,110 150,180 215,250 C245,282 300,300 360,318" fill="none" stroke="#38bdf8" stroke-width="13" stroke-linecap="round" opacity="0.75"/>
               <line x1="118" y1="212" x2="58" y2="262" stroke="#d7e3ee" stroke-width="10"/>
               <line x1="302" y1="212" x2="362" y2="262" stroke="#d7e3ee" stroke-width="10"/>
               <g fill="#2f9e44">
@@ -7274,7 +7276,7 @@
               </g>
 
               <!-- Centerpiece: 港都巨蛋 -->
-              <g class="facility-node" data-mod="schedule">
+              <g class="facility-node" data-mod="schedule" transform="translate(42,-30)">
                 <ellipse cx="210" cy="160" rx="90" ry="56" fill="rgba(20,60,20,0.30)"/>
                 <ellipse cx="210" cy="156" rx="88" ry="54" fill="#475569" stroke="#e2e8f0" stroke-width="2"/>
                 <ellipse cx="210" cy="156" rx="78" ry="46" fill="#64748b"/>
