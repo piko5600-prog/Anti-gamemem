@@ -194,32 +194,24 @@
       min-height: 0;
       position: relative;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 2px 4px 4px;
+      align-items: stretch;
+      justify-content: stretch;
+      padding: 0; /* v60: 主圖左右貼邊填滿，不留綠色邊 */
       container-type: size;
     }
     .town-art-stage {
       position: relative;
       width: 100%;
-      aspect-ratio: 912 / 1160; /* v59: 斜角度不規則城鎮圖，上下加大維持 */
-      max-height: 100%;
-    }
-    @supports (width: 1cqw) {
-      .town-art-stage {
-        width: min(100cqw, calc(100cqh * 0.786207));
-        height: min(100cqh, calc(100cqw / 0.786207));
-        aspect-ratio: auto;
-      }
+      height: 100%;
+      flex: 1 1 auto;
     }
     .town-art-img {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: fill;
-      border-radius: 16px;
-      box-shadow: 0 8px 24px rgba(2, 32, 12, 0.35);
+      object-fit: fill; /* v60: 放大填滿左右，13棟與標籤全保留不裁切 */
+      border-radius: 0;
       pointer-events: none;
       user-select: none;
     }
@@ -7252,7 +7244,7 @@
 
           container.innerHTML = hudHtml + `
             <div class="town-svg-wrap">
-            <svg viewBox="0 0 420 330" preserveAspectRatio="xMidYMid meet" aria-label="球團城鎮地圖">
+            <svg viewBox="0 0 420 330" preserveAspectRatio="none" aria-label="球團城鎮地圖">
               <defs>
                 <pattern id="townGrid" width="42" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(0)">
                   <path d="M 21 0 L 42 12 L 21 24 L 0 12 Z" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
