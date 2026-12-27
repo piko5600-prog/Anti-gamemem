@@ -1512,6 +1512,42 @@
         { id: "ELEPHANTS", name: "鋼鐵巨象", short: "巨象", isUser: false, color: "#eab308" },
         { id: "DRAGONS",   name: "天空龍",   short: "天龍", isUser: false, color: "#dc2626" }
       ];
+      // v66：七隊等場次賽制——140 輪循環賽（每輪 3 場＋1 隊輪空），
+      // 每隊同打 120 場（上下半季各 60 場、對每隊各 20 場），戰績/種子/獎項基數公平。
+      const REGULAR_TOTAL_GAMES = 120;
+      const HALF_GAMES = 60;
+      const SCHEDULE_ROUNDS = 140;
+      const TRADE_DEADLINE_GAME = 90;
+      function scheduleRoundMatches(round) {
+        const ids = TEAMS_CONFIG.map(t => t.id);
+        const slots = [...ids, null]; // 8 席含輪空，圓桌輪轉 7 輪一循環、每對交手 1 次
+        const r = ((round % 7) + 7) % 7;
+        const repN = Math.floor(round / 7);
+        const rest = slots.slice(1);
+        const rot = [...rest.slice(r), ...rest.slice(0, r)];
+        const arr = [slots[0], ...rot];
+        const out = [];
+        for (let i = 0; i < 4; i++) {
+          const a = arr[i], b = arr[7 - i];
+          if (!a || !b) continue;
+          const homeFirst = ((repN + i) % 2 === 0);
+          out.push(homeFirst ? { homeId: a, awayId: b } : { homeId: b, awayId: a });
+        }
+        return out;
+      }
+      function userGamesThroughRound(rounds, uid) {
+        const id = uid || USER_TEAM_ID;
+        let n = 0;
+        for (let r = 0; r < rounds; r++) if (scheduleRoundMatches(r).some(m => m.homeId === id || m.awayId === id)) n++;
+        return n;
+      }
+      function nextUserMatchInfo() {
+        for (let r = Math.max(0, Number(state && state.scheduleRound) || 0); r < SCHEDULE_ROUNDS; r++) {
+          const m = scheduleRoundMatches(r).find(x => x.homeId === USER_TEAM_ID || x.awayId === USER_TEAM_ID);
+          if (m) return { round: r, oppId: m.homeId === USER_TEAM_ID ? m.awayId : m.homeId, isHome: m.homeId === USER_TEAM_ID };
+        }
+        return null;
+      }
       const TEAM_COLORS = { SEAGULLS: "#0891b2", LIONS: "#16a34a", KNIGHTS: "#38bdf8", TIGERS: "#1e40af", FALCONS: "#0d9488", ELEPHANTS: "#eab308", DRAGONS: "#dc2626" };
       function teamColorOf(teamOrId) {
         if (!teamOrId) return "#0891b2";
@@ -2201,11 +2237,11 @@
         else { fl.standings[away.id].w += 1; fl.standings[home.id].l += 1; }
         return { homeWon, homeRuns, awayRuns };
       }
-      // 依一軍例行賽進度同步二軍場次（130 場 → 60 場，季後賽週補滿）
+      // 依一軍例行賽進度同步二軍場次（120 場 → 60 場，季後賽週補滿）
       function syncFarmLeague() {
         if (!state || !state.teams) return;
         const fl = ensureFarmLeague();
-        let target = Math.floor(Math.min(130, Number(state.regularGames) || 0) / 130 * FARM_TOTAL_GAMES);
+        let target = Math.floor(Math.min(120, Number(state.regularGames) || 0) / 120 * FARM_TOTAL_GAMES);
         if (state.week >= 32) target = FARM_TOTAL_GAMES;
         const others = TEAMS_CONFIG.filter(t => !t.isUser).map(t => t.id);
         while (fl.played < target) {
@@ -3115,7 +3151,7 @@
       // v54：推進跨季後賽結算／選秀代選／合約截止前先跳確認，避免自動代做無預警
       function advanceConfirmMessage() {
         if (!state) return "";
-        if (state.week === 34 && state.regularGames >= 130 && !(state.playoffs && state.playoffs.champ)) {
+        if (state.week === 34 && state.regularGames >= 120 && !(state.playoffs && state.playoffs.champ)) {
           return "🏆 季後賽尚未打完！\n推進至第 35 週將自動快速模擬結算季後賽至封王（挑戰賽＋台灣大賽一次打完）。\n\n確定要自動結算嗎？按「取消」可先到賽程頁實況或逐場模擬。";
         }
         if (state.week === 36 && state.draftEvent && !state.draftEvent.done) {
@@ -3193,6 +3229,7 @@
           maxSeasons: 20,
           week: 1,
           regularGames: 0,
+          scheduleRound: 0, // v66 已完成循環賽輪次（0-140）
           funds: 12500,
           reputation: 65,
           winStreak: 0,
@@ -3226,7 +3263,7 @@
           farmLeague: defaultFarmLeague(1),
           pendingTrades: [],
           playoffs: null,
-          half1Snapshot: null, // v51 上半季(前65場)戰績快照
+          half1Snapshot: null, // v51/v66 上半季(前60場・第70輪)戰績快照
           scouting: { currentMonthKey: "1-1", pendingRegion: null, reports: [] },
           draftEvent: null,
           draftSignings: [], // v52 選秀名單待簽約（指名後不直接入隊）
@@ -3262,7 +3299,7 @@
           ...raw,
           season: clampNum(Number(raw.season) || 1, 1, 20),
           week: clampNum(Number(raw.week) || 1, 1, 52),
-          regularGames: clampNum(Number(raw.regularGames) || 0, 0, 130),
+          regularGames: clampNum(Number(raw.regularGames) || 0, 0, 120),
           funds: Number.isFinite(Number(raw.funds)) ? Number(raw.funds) : base.funds,
           reputation: clampNum(Number.isFinite(Number(raw.reputation)) ? Number(raw.reputation) : base.reputation, 0, 100),
           facilities: Object.fromEntries(Object.entries({ ...base.facilities, ...(raw.facilities || {}) }).map(([k, v]) => [k, clampNum(Number(v) || 1, 1, FACILITY_MAX_LV)])),
@@ -3270,6 +3307,32 @@
           teams: { ...base.teams, ...(raw.teams || {}) },
           teamCheerleaders: { ...base.teamCheerleaders, ...(raw.teamCheerleaders || {}) }
         };
+        // v66：賽程輪次正規化＋舊存檔（130場不均賽制）季中遷移——
+        // 依玩家已打場次換算輪次，各隊戰績等比縮放至該輪次應打場次（差≤1場），
+        // 之後 140 輪循環賽保證七隊同打 120 場；已打完舊季者直接視為例行賽結束。
+        if (Number.isFinite(Number(raw.scheduleRound))) {
+          merged.scheduleRound = clampNum(Math.floor(Number(raw.scheduleRound)), 0, SCHEDULE_ROUNDS);
+        } else if (merged.regularGames >= 120) {
+          merged.scheduleRound = SCHEDULE_ROUNDS;
+        } else if (merged.regularGames > 0) {
+          let rr = 0;
+          while (rr < SCHEDULE_ROUNDS && userGamesThroughRound(rr, isValidTeamId(raw.userTeamId) ? raw.userTeamId : "SEAGULLS") < merged.regularGames) rr++;
+          merged.scheduleRound = rr;
+          TEAMS_CONFIG.forEach(cfg => {
+            const t = merged.teams[cfg.id]; if (!t) return;
+            let target = 0;
+            for (let r = 0; r < rr; r++) if (scheduleRoundMatches(r).some(m => m.homeId === cfg.id || m.awayId === cfg.id)) target++;
+            const played = (Number(t.wins) || 0) + (Number(t.losses) || 0);
+            if (played > 0 && target !== played) {
+              t.wins = Math.round(target * (Number(t.wins) || 0) / played);
+              t.losses = Math.max(0, target - t.wins);
+            }
+          });
+          if (rr < 70) merged.half1Snapshot = null;
+          merged.scheduleMigratedV66 = true;
+        } else {
+          merged.scheduleRound = 0;
+        }
         // v64：玩家隊正規化（舊存檔無 userTeamId → 港都海鷗；isUser 全面對齊）
         merged.userTeamId = isValidTeamId(raw.userTeamId) ? raw.userTeamId : "SEAGULLS";
         // v65：舊存檔（六隊）遷移——天空龍以新軍加入（base 補齊名單/啦啦隊/教練），
@@ -3307,6 +3370,20 @@
           base.draftReserve.forEach(pl => {
             if (merged.draftReserve.length < 150 && !haveIds.has(pl.id)) merged.draftReserve.push(pl);
           });
+        }
+        // v66：舊存檔膨脹選秀池收斂（上限150、27歲以上淘汰、超額回預備名單）
+        if (Array.isArray(merged.draftPool)) {
+          merged.draftPool = merged.draftPool.filter(pl => pl && typeof pl === "object" && pl.id && (Number(pl.age) || 0) < 27);
+          if (merged.draftPool.length > 150) {
+            merged.draftPool.sort((a, b) => (Number(b.age) || 0) - (Number(a.age) || 0));
+            const excess = merged.draftPool.splice(150);
+            excess.forEach(pl => { pl.team = "DRAFT_RESERVE"; });
+            merged.draftReserve.push(...excess);
+          }
+        }
+        if (merged.draftReserve.length > 150) {
+          merged.draftReserve.sort((a, b) => (Number(a.age) || 0) - (Number(b.age) || 0));
+          merged.draftReserve = merged.draftReserve.slice(0, 150);
         }
         if (!Array.isArray(merged.releasedFA)) merged.releasedFA = [];
         if (!Array.isArray(merged.obLegends)) merged.obLegends = base.obLegends;
@@ -3472,7 +3549,7 @@
       // ==================== 5. 52-Week Schedule, Ledger, Cheer & Match Engine ====================
       function getWeekStage(w) {
         if (w <= 5) return { code: "SPRING", name: `春訓期（第${w}/5週）`, badge: `春訓 W${w}/52` };
-        if (w <= 31) return { code: "REGULAR", name: `例行賽（第${w}/52週・${state.regularGames}/130場）`, badge: `例行賽 W${w}/52` };
+        if (w <= 31) return { code: "REGULAR", name: `例行賽（第${w}/52週・${state.regularGames}/120場）`, badge: `例行賽 W${w}/52` };
         if (w <= 34) return { code: "PLAYOFFS", name: `季後賽（第${w}/52週）`, badge: `季後賽 W${w}/52` };
         if (w <= 36) return { code: "DRAFT", name: `選秀週（第${w}/52週）`, badge: `選秀 W${w}/52` };
         return { code: "OFFSEASON", name: `休賽季（第${w}/52週）`, badge: `休賽季 W${w}/52` };
@@ -5705,7 +5782,7 @@
           if (homeWon) homeRuns += 1; else awayRuns += 1;
         }
 
-        if (isRegularSeason && state.regularGames < 130) {
+        if (isRegularSeason && (Number(state.scheduleRound) || 0) < SCHEDULE_ROUNDS) {
           recordRegularSeasonPlayerStats(home, homeRuns, awayRuns, homeWon);
           recordRegularSeasonPlayerStats(away, awayRuns, homeRuns, !homeWon);
         }
@@ -5786,56 +5863,54 @@
           const fundsBeforeGames = Number(state.funds) || 0;
           const winsBeforeGames = state.teams[USER_TEAM_ID].wins;
           const lossesBeforeGames = state.teams[USER_TEAM_ID].losses;
-          const opps = TEAMS_CONFIG.filter(t => !t.isUser);
           let played = 0;
           let lastOpp = "";
           let lastUserRuns = 0;
           let lastOppRuns = 0;
           let lastWon = false;
 
-          for (let i = 0; i < target; i++) {
-            if (state.regularGames >= 130) break;
-            const oppCfg = opps[state.regularGames % opps.length];
-            const opp = state.teams[oppCfg.id];
-            const isHome = state.regularGames % 2 === 0;
-            const home = isHome ? state.teams[USER_TEAM_ID] : opp;
-            const away = isHome ? opp : state.teams[USER_TEAM_ID];
-            const res = playMatch(home, away, true);
-            const userWon = isHome ? res.homeWon : !res.homeWon;
-            const userRuns = isHome ? res.homeRuns : res.awayRuns;
-            const oppRuns = isHome ? res.awayRuns : res.homeRuns;
-
-            if (userWon) opp.losses += 1; else opp.wins += 1;
-
-            const otherRest = opps.filter(o => o.id !== oppCfg.id);
-            const rotA = otherRest.length ? state.regularGames % otherRest.length : 0; // v65 七隊輪空輪替
-            const otherOpps = [...otherRest.slice(rotA), ...otherRest.slice(0, rotA)];
-            for (let k = 0; k + 1 < otherOpps.length; k += 2) {
-              const o1 = otherOpps[k];
-              const o2 = otherOpps[k + 1];
-              const aiRes = playMatch(state.teams[o1.id], state.teams[o2.id], true);
-              if (aiRes.homeWon) { state.teams[o1.id].wins += 1; state.teams[o2.id].losses += 1; }
-              else { state.teams[o2.id].wins += 1; state.teams[o1.id].losses += 1; }
+          // v66：140 輪循環賽逐輪推進（每輪 3 場＋1 隊輪空），玩家輪空輪自動模擬，
+          // 直到玩家打滿 target 場或 140 輪結束——七隊最終同打 120 場。
+          while (played < target && (Number(state.scheduleRound) || 0) < SCHEDULE_ROUNDS) {
+            const round = Number(state.scheduleRound) || 0;
+            const matches = scheduleRoundMatches(round);
+            let userPlayedThisRound = false;
+            matches.forEach(m => {
+              const home = state.teams[m.homeId], away = state.teams[m.awayId];
+              const res = playMatch(home, away, true);
+              const isUserMatch = (m.homeId === USER_TEAM_ID || m.awayId === USER_TEAM_ID);
+              if (!isUserMatch) { // 玩家場次勝敗由 settleUserGame 計我方、此處計對手
+                if (res.homeWon) { home.wins += 1; away.losses += 1; }
+                else { away.wins += 1; home.losses += 1; }
+              } else if (res.homeWon === (m.homeId === USER_TEAM_ID)) {
+                (m.homeId === USER_TEAM_ID ? away : home).losses += 1;
+              } else {
+                (m.homeId === USER_TEAM_ID ? away : home).wins += 1;
+              }
+              if (isUserMatch) {
+                const isHome = m.homeId === USER_TEAM_ID;
+                const opp = isHome ? away : home;
+                lastWon = isHome ? res.homeWon : !res.homeWon;
+                lastUserRuns = isHome ? res.homeRuns : res.awayRuns;
+                lastOppRuns = isHome ? res.awayRuns : res.homeRuns;
+                lastOpp = opp.name;
+                settleUserGame(lastWon, opp.name, isHome);
+                userPlayedThisRound = true;
+              }
+            });
+            state.scheduleRound = round + 1;
+            if (userPlayedThisRound) {
+              state.regularGames = Math.min(REGULAR_TOTAL_GAMES, (Number(state.regularGames) || 0) + 1);
+              played += 1;
+              if (state.regularGames % 10 === 0 && state.inSeasonTraining.length > 0) finishInSeasonTraining();
+              if (state.regularGames === TRADE_DEADLINE_GAME) {
+                logNews("⏰ 【第 90 場交易大限】例行賽已達第 90 場，本季球員交易正式截止！");
+              }
             }
-
-            state.regularGames += 1;
-            maybeSnapshotHalf1(); // v51
-            played += 1;
-            lastOpp = opp.name;
-            lastUserRuns = userRuns;
-            lastOppRuns = oppRuns;
-            lastWon = userWon;
-
-            settleUserGame(userWon, opp.name, isHome);
-
-            if (state.regularGames % 10 === 0 && state.inSeasonTraining.length > 0) {
-              finishInSeasonTraining();
-            }
-            if (state.regularGames === 100) {
-              logNews("⏰ 【第 100 場交易大限】例行賽已達第 100 場，本季球員交易正式截止！");
-            }
-            if (state.regularGames >= 130) {
-              logNews("🏁 【130 場例行賽圓滿落幕】年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！");
+            maybeSnapshotHalf1(); // v66 第70輪結束＝各隊打滿60場
+            if (state.scheduleRound >= SCHEDULE_ROUNDS) {
+              state.regularGames = REGULAR_TOTAL_GAMES;
+              logNews("🏁 【120 場例行賽圓滿落幕】七隊同打 120 場，年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！");
               settleSeasonAwards();
               break;
             }
@@ -5843,10 +5918,10 @@
 
           if (played > 0) {
             SoundFX.bat();
-            logNews(`⚾ 第${state.season}季例行賽（${state.regularGames}/130場）：最近對${lastOpp} ${lastUserRuns}:${lastOppRuns}（${lastWon ? "勝" : "負"}）。`);
+            logNews(`⚾ 第${state.season}季例行賽（${state.regularGames}/120場）：最近對${lastOpp} ${lastUserRuns}:${lastOppRuns}（${lastWon ? "勝" : "負"}）。`);
           }
 
-          if (state.regularGames >= 130 && state.week < 32) {
+          if (state.regularGames >= 120 && state.week < 32) {
             state.week = 32;
             initPlayoffs();
             stepPlayoffs();
@@ -5854,7 +5929,7 @@
           } else if (state.week < 31) {
             // 依場次換算應到週次（W6 開打、每 5 場進 1 週），
             // 混按 1場+5場等情況也能逐週追上並各跑一次週結算。
-            const targetWeek = Math.min(31, 6 + Math.floor(state.regularGames / 5));
+            const targetWeek = Math.min(31, 6 + Math.floor(state.regularGames * 26 / REGULAR_TOTAL_GAMES));
             while (state.week < targetWeek) {
               state.week += 1;
               processWeeklyCycle();
@@ -5870,7 +5945,7 @@
               title: lastWon ? "勝利！推進完成" : "推進完成",
               body: `最近一場對${lastOpp}，比數 ${lastUserRuns} : ${lastOppRuns}（${lastWon ? "勝" : "負"}）。`,
               details: [
-                ["本次推進", `${played} 場（例行賽 ${state.regularGames}/130）`],
+                ["本次推進", `${played} 場（例行賽 ${state.regularGames}/120）`],
                 ["本次戰績", `${meNow.wins - winsBeforeGames} 勝 ${meNow.losses - lossesBeforeGames} 敗`],
                 ["目前戰績", `${meNow.wins} 勝 ${meNow.losses} 敗・第 ${rankNow} 名`],
                 ["資金變化", `${(Number(state.funds) - fundsBeforeGames) >= 0 ? "+" : ""}${(Number(state.funds) - fundsBeforeGames).toLocaleString()} 萬`],
@@ -5965,9 +6040,32 @@
         const p = createPlayer({ team: "DRAFT_RESERVE", tier: "DRAFT", age: pick([16, 17, 18, 18, 19, 19, 20, 21]) });
         return p;
       }
+      // v66：選秀池收斂——落選者回預備名單、27歲以上淘汰、預備名單上限150人，
+      // 池子不再逐年膨脹（每年開放30人、七隊四輪選28人，落選回預備續等）。
+      function convergeDraftPool() {
+        if (!Array.isArray(state.draftReserve)) state.draftReserve = [];
+        if (!Array.isArray(state.draftPool)) state.draftPool = [];
+        const seen = new Set();
+        const back = [];
+        state.draftPool.forEach(p => {
+          if (!p || !p.id || seen.has(p.id)) return;
+          seen.add(p.id);
+          if ((Number(p.age) || 0) >= 27) return; // 年齡淘汰，不再堆積老新秀
+          p.team = "DRAFT_RESERVE";
+          back.push(p);
+        });
+        state.draftPool = [];
+        state.draftReserve = state.draftReserve.filter(p => p && p.id && !seen.has(p.id) && (Number(p.age) || 0) < 27);
+        state.draftReserve.push(...back);
+        if (state.draftReserve.length > 150) {
+          // 超額淘汰最年長且能力較弱者，保留年輕潛力
+          state.draftReserve.sort((a, b) => ((Number(a.age) || 0) - (Number(b.age) || 0)) || (draftTrueOverall(b) - draftTrueOverall(a)));
+          state.draftReserve = state.draftReserve.slice(0, 150);
+        }
+      }
       // v65：每年自 150 人預備名單開放 30 人入選秀池，其餘續留預備；預備名單補新血維持 150 人
       function releaseDraftReserve(n) {
-        if (!Array.isArray(state.draftReserve)) state.draftReserve = [];
+        convergeDraftPool(); // v66 先收斂落選/老新秀，池子每年重新開放30人
         while (state.draftReserve.length < 150) state.draftReserve.push(makeDraftProspect());
         // 優先開放年齡較大、較成熟者（同齡隨機）
         state.draftReserve.sort((a, b) => (b.age - a.age) || (Math.random() - 0.5));
@@ -6231,12 +6329,12 @@
         if (state.week === 5) {
           logNews("📋 【春訓第5週】集訓營結束，請確認開幕一軍 28 人與洋將登錄！");
         } else if (state.week === 6) {
-          logNews("⚾ 【4月初・例行賽開打】130 場例行賽揭幕！交易與季中特訓開放中。");
+          logNews("⚾ 【4月初・例行賽開打】120 場例行賽揭幕！交易與季中特訓開放中。");
         } else if (state.week >= 32 && state.week <= 34) {
           if (!state.playoffs) initPlayoffs();
           stepPlayoffs();
         } else if (state.week === 35) {
-          if (state.regularGames >= 130 && !(state.playoffs && state.playoffs.champ)) { if (!state.playoffs) initPlayoffs(); simPlayoffsAll(); } // v51/v54 選秀前結算季後賽（無對戰表先建立）
+          if (state.regularGames >= 120 && !(state.playoffs && state.playoffs.champ)) { if (!state.playoffs) initPlayoffs(); simPlayoffsAll(); } // v51/v54 選秀前結算季後賽（無對戰表先建立）
           const cnt = graduateU18();
           releaseDraftReserve(30); // v65 每年自150人預備名單開放30人入選秀池（落選續留次年）
           initDraftEvent();
@@ -6262,7 +6360,7 @@
         } else if (state.week === 43) {
           refreshForeignMarket();
           runAICheerOffseasonShuffle();
-          logNews("🌎 【外籍市場刷新】已從 150 人外籍總庫抽出約 25 名開放簽約洋將！");
+          logNews(`🌎 【外籍市場刷新】外籍總庫可簽 ${foreignPoolAvail().length} 人，本季開放約 25 名簽約洋將！`);
         } else {
           logNews(`📅 推進至第 ${state.week}/52 週（${st.name}）。`);
         }
@@ -6284,7 +6382,7 @@
       }
 
       // ==================== v51 季後賽（中職現行制度） ====================
-      // 130場分上下半季各65場。半季冠軍不同隊：全年勝率較高者直進台灣大賽(5主場,2-2-3)，
+      // 120場分上下半季各60場。半季冠軍不同隊：全年勝率較高者直進台灣大賽(5主場,2-2-3)，
       // 較低者帶1勝打季後挑戰賽(四戰三勝,主場1-1-2)對外卡(非半季冠軍全年最佳)。
       // 同隊包辦：全年2、3名打五戰三勝挑戰賽(第2名主場2-2-1)，包辦隊台灣大賽先帶1勝、4主場(2-2-2)。
       function halfRecords() {
@@ -6310,11 +6408,11 @@
         })[0];
       }
       function maybeSnapshotHalf1() {
-        if (state.regularGames !== 65 || state.half1Snapshot) return;
+        if ((Number(state.scheduleRound) || 0) !== 70 || state.half1Snapshot) return; // v66 各隊打滿60場
         state.half1Snapshot = {};
         Object.values(state.teams).forEach(t => { state.half1Snapshot[t.id] = { w: t.wins, l: t.losses }; });
         const c = halfChampOf(state.half1Snapshot);
-        logNews(`🏅 【上半季冠軍】前65場結束，【${state.teams[c].name}】奪上半季冠軍，取得季後賽資格！下半季65場開打。`);
+        logNews(`🏅 【上半季冠軍】前60場結束，【${state.teams[c].name}】奪上半季冠軍，取得季後賽資格！下半季60場開打。`);
       }
       function initPlayoffs() {
         if (state.playoffs && state.playoffs.v51) return;
@@ -6457,7 +6555,7 @@
         if (!state.playoffs) initPlayoffs();
       }
       function playoffBracketHtml() {
-        if (!state.playoffs && state.regularGames >= 130 && state.week >= 32 && state.week <= 34) initPlayoffs();
+        if (!state.playoffs && state.regularGames >= 120 && state.week >= 32 && state.week <= 34) initPlayoffs();
         const po = state.playoffs;
         if (!po) return "";
         if (!po.v51) return `<div class="card-box" style="border-color:#f59e0b;"><div style="font-weight:900;color:#fbbf24;">🏆 季後賽對戰樹</div><div>舊存檔季後賽進行中，推進週次完成。</div></div>`;
@@ -6467,7 +6565,7 @@
         return `
           <div class="card-box" style="border-color:#f59e0b;">
             <div style="font-weight:900;color:#fbbf24;">🏆 季後賽（中職現行制度）</div>
-            <div style="font-size:11px;color:#94a3b8;">130場分上下半季各65場${po.estimated ? "（舊存檔半季戰績以全年估算）" : ""}。上半季冠軍【${nm(po.h1Champ)}】・下半季冠軍【${nm(po.h2Champ)}】</div>
+            <div style="font-size:11px;color:#94a3b8;">120場分上下半季各60場${po.estimated ? "（舊存檔半季戰績以全年估算）" : ""}。上半季冠軍【${nm(po.h1Champ)}】・下半季冠軍【${nm(po.h2Champ)}】</div>
             <div>季後挑戰賽（${po.mode === "split" ? "四戰三勝・半季冠軍先帶1勝・主場1-1-2" : "五戰三勝・全年第2主場2-2-1"}）：${nm(po.chalA)} <b style="color:#fde047;">${po.chalWins.A}</b> : <b style="color:#fde047;">${po.chalWins.B}</b> ${nm(po.chalB)}${po.chalWin ? ` → 【${nm(po.chalWin)}】晉級` : ""}</div>
             <div>台灣大賽（七戰四勝${po.mode === "split" ? "・直進隊5主場2-2-3" : "・包辦隊先帶1勝・4主場2-2-2"}）：${nm(po.direct)} <b style="color:#fde047;">${po.tsWins.D}</b> : <b style="color:#fde047;">${po.tsWins.C}</b> ${po.chalWin ? nm(po.chalWin) : "挑戰賽勝隊"}</div>
             ${gameRows}
@@ -6520,7 +6618,9 @@
             else { p.control = Math.min(95, p.control + 1); p.stamina = Math.min(95, p.stamina + 1); syncPitchRole(p); }
           }
         });
-        state.draftPool = state.draftPool.filter(p => p.age < 32);
+        state.draftPool = state.draftPool.filter(p => p.age < 27); // v66 年齡淘汰收緊
+        state.draftReserve = (state.draftReserve || []).filter(p => p && (Number(p.age) || 0) < 27);
+        if (state.draftReserve.length > 150) state.draftReserve = state.draftReserve.slice(0, 150);
         (state.draftSignings || []).forEach(e => { e.player.age += 1; }); // v52 待簽約球員同樣長一歲
         Object.values(state.teams).forEach(tm => {
           const alive = [];
@@ -6551,7 +6651,25 @@
         logNews(`🌙 【歲月與轉生結算】全聯盟年齡 +1！${ret} 名老將引退並轉生為 ${reb} 名 15～17 歲 U18 青棒新星！`);
       }
 
+      // v66：洋將池可簽人數（排除已簽約者），顯示數字與實際一致；總庫補足150名可簽洋將
+      function foreignPoolAvail() {
+        const signed = new Set();
+        Object.values(state.teams).forEach(t => { (t.roster || []).forEach(p => signed.add(p.id)); devListOf(t.id).forEach(p => signed.add(p.id)); });
+        return (state.foreignPool100 || []).filter(p => p && p.team === "FOREIGN_POOL" && !signed.has(p.id));
+      }
+      function topUpForeignPool() {
+        let avail = foreignPoolAvail();
+        let guard = 0;
+        while (avail.length < 150 && guard++ < 200) {
+          const p = createPlayer({ team: "FOREIGN_POOL", isPitcher: avail.length % 2 === 0, tier: "FOREIGN", isForeign: true });
+          assignAvatarFor(p);
+          state.foreignPool100.push(p);
+          avail = foreignPoolAvail();
+        }
+        return avail;
+      }
       function refreshForeignMarket() {
+        topUpForeignPool(); // v66
         const signed = new Set();
         Object.values(state.teams).forEach(t => t.roster.forEach(p => { if (p.isForeign) signed.add(p.id); }));
         const avail = state.foreignPool100.filter(p => !signed.has(p.id)).sort(() => Math.random() - 0.5);
@@ -6577,6 +6695,7 @@
         state.season += 1;
         state.week = 1;
         state.regularGames = 0;
+        state.scheduleRound = 0; // v66
         state.winStreak = 0;
         state.starFeverGames = 0;
         state.playoffs = null;
@@ -6591,7 +6710,7 @@
         const keepFA = state.releasedFA.filter(p => p.contractExpiredFA);
         keepFA.forEach(p => { delete p.contractExpiredFA; });
         const retiredFA = state.releasedFA.length - keepFA.length;
-        state.releasedFA.filter(p => !keepFA.includes(p)).forEach(p => {
+        state.releasedFA.filter(p => !keepFA.includes(p) && (Number(p.age) || 0) < 27).forEach(p => { // v66 27歲以上釋出者退役，不回選秀池堆積
           p.team = "DRAFT_POOL";
           p.tier = "DRAFT";
           p.rejoinedFromRelease = true;
@@ -7173,7 +7292,7 @@
             if (rel.isForeign) {
               rel.team = "FOREIGN_POOL";
               if (!state.openForeignIds.includes(rel.id)) state.openForeignIds.push(rel.id);
-              logNews(`🌎 【放行洋將】外籍洋將【${rel.name}】未續約並重返 150 人外籍總庫。`);
+              logNews(`🌎 【放行洋將】外籍洋將【${rel.name}】未續約並重返外籍總庫。`);
             } else {
               rel.team = "FREE_AGENT";
               state.releasedFA.unshift(rel);
@@ -7495,10 +7614,10 @@
         const st = getWeekStage(state.week);
         const me = state.teams[USER_TEAM_ID];
         if (st.code === "REGULAR") {
-          const opps = TEAMS_CONFIG.filter(t => !t.isUser);
-          const opp = opps[state.regularGames % opps.length];
-          const isHome = state.regularGames % 2 === 0;
-          return { mod: "schedule", text: `⚾ 下一場（第 ${state.regularGames + 1}/130 場）：${isHome ? "主場迎戰" : "客場出戰"} ${opp.name}` };
+          const nx = nextUserMatchInfo();
+          if (!nx) return { mod: "schedule", text: "🏁 例行賽已打完，即將進入季後賽" };
+          const opp = state.teams[nx.oppId];
+          return { mod: "schedule", text: `⚾ 下一場（第 ${state.regularGames + 1}/120 場）：${nx.isHome ? "主場迎戰" : "客場出戰"} ${opp.name}` };
         }
         if (st.code === "PLAYOFFS") {
           const po = state.playoffs;
@@ -7557,7 +7676,7 @@
         const pendingRenewCnt = [...me.roster, ...devListOf(USER_TEAM_ID)].filter(p => !p.isOB && contractExpiring(p) && !["renewed", "cut_agreed"].includes((state.offseasonNegotiations.decisions[p.id] || {}).status)).length;
 
         return [
-          { mod: "schedule",   icon: "⚾", title: "賽程戰績", sub: `${state.regularGames}/130場`, badge: st === "PLAYOFFS" ? "季後賽" : "", bCls: "hot" },
+          { mod: "schedule",   icon: "⚾", title: "賽程戰績", sub: `${state.regularGames}/120場`, badge: st === "PLAYOFFS" ? "季後賽" : "", bCls: "hot" },
           { mod: "roster",     icon: "📋", title: "一二軍陣容", sub: `${me.roster.length}/60人`, badge: st === "OFFSEASON" && pendingRenewCnt > 0 ? (state.week >= 51 ? `⚠️談約${pendingRenewCnt}` : `談約${pendingRenewCnt}`) : "", bCls: state.week >= 51 && pendingRenewCnt > 0 ? "hot" : "ok" },
           { mod: "training",   icon: "🏋️", title: "春訓特訓", sub: springOpen ? "集訓+20%" : "季中特訓", badge: springOpen ? "開放" : "", bCls: "ok" },
           { mod: "trade",      icon: "🤝", title: "球員交易", sub: tradeOpen ? `大限前${100 - state.regularGames}場` : "休市", badge: state.pendingTrades.length > 0 ? "待回覆" : "", bCls: "" },
@@ -7642,7 +7761,7 @@
         }
         const lb = document.getElementById("btn-live-top");
         if (lb) {
-          const canLive = isRegular && state.regularGames < 130;
+          const canLive = isRegular && state.regularGames < 120;
           lb.style.display = canLive ? "" : "none";
         }
       }
@@ -7715,10 +7834,10 @@
           if (!body) return;
           const s = p.stats;
           const c = p.careerStats;
-          const regDone = state.regularGames >= 130;
+          const regDone = state.regularGames >= 120;
           const recordStatusTag = regDone
-            ? `<span style="background:rgba(16,185,129,0.2);border:1px solid #34d399;color:#6ee7b7;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">例行賽已結算 (${state.regularGames}/130場)</span>`
-            : `<span style="background:rgba(56,189,248,0.2);border:1px solid #38bdf8;color:#7dd3fc;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">統計至例行賽結束 (${state.regularGames}/130場)</span>`;
+            ? `<span style="background:rgba(16,185,129,0.2);border:1px solid #34d399;color:#6ee7b7;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">例行賽已結算 (${state.regularGames}/120場)</span>`
+            : `<span style="background:rgba(56,189,248,0.2);border:1px solid #38bdf8;color:#7dd3fc;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">統計至例行賽結束 (${state.regularGames}/120場)</span>`;
           const statsTableHtml = p.isPitcher ? `
             <div class="card-box" style="border-color:rgba(251,191,36,0.5);">
               <div class="row-between" style="flex-wrap:wrap;gap:4px;">
@@ -7960,11 +8079,11 @@
 
       // ==================== 9. 12 Standalone Module Windows ====================
       const MOD_META = {
-        schedule:   ["⚾", "賽程與戰績排行榜", "52週賽程・130場例行賽與季後賽對戰"],
+        schedule:   ["⚾", "賽程與戰績排行榜", "52週賽程・120場例行賽與季後賽對戰"],
         roster:     ["📋", "一二軍陣容與 60 人編制", "一軍 28 人 / 二軍 32 人升降、釋出與休賽季談約"],
         training:   ["🏋️", "訓練中心・整批訓練", "一二軍整批指派訓練項目・全體訓練・能力隨年齡與比賽增減"],
-        trade:      ["🤝", "球員交易中心", "1週AI思考期・例行賽第100場交易大限截止"],
-        foreign:    ["🌎", "外籍洋將市場（150人總庫）", "每年開放約25人隨時簽約・上限4人・釋出立即回池"],
+        trade:      ["🤝", "球員交易中心", "1週AI思考期・例行賽第90場交易大限截止"],
+        foreign:    ["🌎", "外籍洋將市場（150人總庫）", "總庫150名可簽洋將・每年開放約25人・上限4人・釋出立即回池"],
         draft:      ["🎓", "球探部・年度新人選秀", "每月派遣球探探查各縣市新人・選秀週七隊四輪真實選秀・落選續留次年"],
         fa:         ["🆓", "釋出自由球員市場", "各隊可自由簽約・春訓開訓前未簽轉退役重返選秀池"],
         cheer:      ["💃", "啦啦隊應援團管理", "人氣波動・訓練與活動事件・連動門票周邊與聲望"],
@@ -8018,7 +8137,7 @@
 
       function enterGame() {
         setUserTeam(state && state.userTeamId, state); // v64 玩家隊對齊（讀檔不重選）
-        maybeBackfillSeasonAwards(); // v55 載入舊存檔（已130場）補結算年度獎項
+        maybeBackfillSeasonAwards(); // v55 載入舊存檔（已120場）補結算年度獎項
         gameStarted = true;
         pendingAutoSave = null;
         hideStartScreen();
@@ -8114,7 +8233,7 @@
       function qualificationNoteHtml() {
         const me = state.teams[USER_TEAM_ID];
         const g = teamGamesPlayed(me);
-        return `<div style="font-size:10px;color:#94a3b8;line-height:1.5;">📏 基數（中職規定）：打擊率需打席≥球隊場次×3.1、防禦率需局數≥球隊場次×1${g > 0 ? `（目前約 ${g} 場：打席≥${reqPlateAppearances(me)}、局數≥${g}）` : `（全季 130 場：打席≥403、局數≥130）`}；安打／全壘打／打點／盜壘／勝投／三振／救援／中繼為累計項目，無基數。救援成功：勝隊最後一任、非勝投，領先≤3投滿1局／追平危機登板／投完3局；中繼成功：非首末任、非勝敗救援投手，領先≤3投滿1局等情境守住領先（平手登板維持不敗亦計）。</div>`;
+        return `<div style="font-size:10px;color:#94a3b8;line-height:1.5;">📏 基數（中職規定）：打擊率需打席≥球隊場次×3.1、防禦率需局數≥球隊場次×1${g > 0 ? `（目前約 ${g} 場：打席≥${reqPlateAppearances(me)}、局數≥${g}）` : `（全季 120 場：打席≥372、局數≥120）`}；安打／全壘打／打點／盜壘／勝投／三振／救援／中繼為累計項目，無基數。救援成功：勝隊最後一任、非勝投，領先≤3投滿1局／追平危機登板／投完3局；中繼成功：非首末任、非勝敗救援投手，領先≤3投滿1局等情境守住領先（平手登板維持不敗亦計）。</div>`;
       }
 
       function buildLeagueLeadersHtml() {
@@ -8159,7 +8278,7 @@
           <div class="card-box" id="league-leaders-card">
             <div class="row-between">
               <span style="font-weight:900;color:#38bdf8;">🏅 第${state.season}季例行賽個人數據領先榜</span>
-              <span style="font-size:10px;color:#94a3b8;">${state.regularGames}/130場（點擊看詳情）</span>
+              <span style="font-size:10px;color:#94a3b8;">${state.regularGames}/120場（點擊看詳情）</span>
             </div>
             ${qualificationNoteHtml()}
             ${rowItem("打擊王", avgLeader, avgTxt)}
@@ -8198,9 +8317,9 @@
         const era = s.er * 27 / s.outs;
         return s.w * 14 + s.sv * 5 + (s.hld || 0) * 3 + s.so * 0.55 + s.outs * 0.22 + Math.max(0, 4.2 - era) * 38 * Math.min(1, s.outs / 360);
       }
-      // v55：v50 前已打完 130 場的舊存檔補結算（載入進入遊戲／推進週次／跨季前呼叫）
+      // v55：v50 前已打完 120 場的舊存檔補結算（載入進入遊戲／推進週次／跨季前呼叫）
       function maybeBackfillSeasonAwards() {
-        if (!state || (Number(state.regularGames) || 0) < 130) return null;
+        if (!state || (Number(state.regularGames) || 0) < 120) return null;
         if (state.awardsSettledSeason === state.season) return null;
         if (Array.isArray(state.awardsHistory) && state.awardsHistory.some(h => h && h.season === state.season)) {
           state.awardsSettledSeason = state.season; return null;
@@ -8320,7 +8439,7 @@
       function buildAwardsHtml() {
         const hist = Array.isArray(state.awardsHistory) ? state.awardsHistory : [];
         const cur = hist.find(h => h.season === state.season) || hist[0];
-        if (!cur) return `<div class="card-box" id="awards-card"><span style="font-weight:900;color:#fbbf24;">🏆 年度個人獎項</span><div style="font-size:11px;color:#94a3b8;">參考中職：數據王（打擊/安打/全壘打/打點/盜壘/勝投/防禦率/三振/救援/中繼）、例行賽MVP、最佳九人暨指定打擊、金手套、最佳新人、最佳進步、東山再起、最佳總教練。130場例行賽結束後頒獎，基數沿用排行榜規定。</div></div>`;
+        if (!cur) return `<div class="card-box" id="awards-card"><span style="font-weight:900;color:#fbbf24;">🏆 年度個人獎項</span><div style="font-size:11px;color:#94a3b8;">參考中職：數據王（打擊/安打/全壘打/打點/盜壘/勝投/防禦率/三振/救援/中繼）、例行賽MVP、最佳九人暨指定打擊、金手套、最佳新人、最佳進步、東山再起、最佳總教練。120場例行賽結束後頒獎，基數沿用排行榜規定。</div></div>`;
         const row = a => `<div class="row-between" style="background:#0f1d30;padding:5px 8px;border-radius:7px;border:1px solid ${a.isUser ? "#fbbf24" : "#1e293b"};${a.pid ? "cursor:pointer;" : ""}" ${a.pid ? `data-pcard="${a.pid}"` : ""}><span><b style="color:#fbbf24;margin-right:5px;">${esc(a.award)}</b><b>${esc(a.name)}</b> <span style="color:#94a3b8;font-size:10px;">${a.team ? "(" + esc(a.team) + ")" : ""}</span></span><span style="color:#34d399;font-size:11px;text-align:right;">${esc(a.detail || "")}</span></div>`;
         return `<div class="card-box" id="awards-card" style="border-color:#f59e0b;">
           <div class="row-between"><span style="font-weight:900;color:#fbbf24;">🏆 第${cur.season}季年度個人獎項</span><span style="font-size:10px;color:#94a3b8;">共 ${cur.awards.length} 項・點球員看詳情</span></div>
@@ -8507,7 +8626,7 @@
               </div>
               <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;font-size:10px;font-weight:800;">
                 <div style="padding:5px 2px;border-radius:6px;background:${state.week<=5?"#059669":"#132236"};">W1-5<br>春訓</div>
-                <div style="padding:5px 2px;border-radius:6px;background:${state.week>=6&&state.week<=31?"#0284c7":"#132236"};">W6-31<br>130場</div>
+                <div style="padding:5px 2px;border-radius:6px;background:${state.week>=6&&state.week<=31?"#0284c7":"#132236"};">W6-31<br>120場</div>
                 <div style="padding:5px 2px;border-radius:6px;background:${state.week>=32&&state.week<=34?"#d97706":"#132236"};">W32-34<br>季後賽</div>
                 <div style="padding:5px 2px;border-radius:6px;background:${state.week>=35&&state.week<=36?"#7c3aed":"#132236"};">W35-36<br>選秀</div>
                 <div style="padding:5px 2px;border-radius:6px;background:${state.week>=37?"#be123c":"#132236"};">W37-52<br>休賽季</div>
@@ -8791,10 +8910,10 @@
             ${renderFacilityUpgradeCard("gmOffice", true)}
             <div class="card-box">
               <div class="row-between">
-                <span style="font-weight:900;color:#c084fc;">🌎 本季開放外籍洋將（150人總庫・年約25人）</span>
+                <span style="font-weight:900;color:#c084fc;">🌎 本季開放外籍洋將（總庫可簽 ${foreignPoolAvail().length} 人・本季開放 ${avail.length} 人）</span>
                 <span style="color:#fbbf24;font-weight:900;">登錄 ${curF.length}/4人</span>
               </div>
-              <div style="font-size:10.5px;color:#94a3b8;">全季隨時可簽約（洋將上限 4 人）；若釋出外籍洋將，將立即重返 150 人外籍總庫並可再次簽約。國籍含日本、韓國、古巴、多明尼加、美國、委內瑞拉等大聯盟知名國籍。</div>
+              <div style="font-size:10.5px;color:#94a3b8;">全季隨時可簽約（洋將上限 4 人）；若釋出外籍洋將，將立即重返外籍總庫並可再次簽約。國籍含日本、韓國、古巴、多明尼加、美國、委內瑞拉等大聯盟知名國籍。</div>
             </div>
             ${avail.map(p => `
               <div class="card-box" style="padding:8px 10px;">
@@ -8909,7 +9028,7 @@ draftHtml = `
 <span style="font-weight:900;color:${ev.done? "#34d399": "#fde047"};">${ev.done? "✅ 選秀完成": `第 ${roundNow} 輪・第 ${ev.picks.length + 1} 指名`}</span>
 </div>
 <div style="font-size:10.5px;color:#94a3b8;">指名順序（戰績墊底先選・逐輪同順序）：${esc(orderNames)}</div>
-${ev.done? `<div style="font-size:11px;color:#6ee7b7;font-weight:800;">選秀結束！獲指名球員進入各隊待簽約名單，談妥簽約後才正式入隊；未獲指名的 ${state.draftPool.length} 名球員將續留下一年度選秀池。</div>`
+${ev.done? `<div style="font-size:11px;color:#6ee7b7;font-weight:800;">選秀結束！獲指名球員進入各隊待簽約名單，談妥簽約後才正式入隊；未獲指名的 ${state.draftPool.length} 名球員將回預備名單，明年再開放選秀（27歲以上淘汰）。</div>`
 : isUserTurn? `<div style="font-size:12px;color:#fde047;font-weight:900;">🎯 輪到${esc(state.teams[USER_TEAM_ID].name)}指名！指名不受 60 人／育成名單限制，被選球員先進「待簽約」名單，之後再談簽約金與年薪、確認簽約才登錄育成或 60 人名單。未調查者數據仍是概略值。</div>`
 : `<div style="font-size:11px;color:#cbd5e1;">目前由${esc(curTeamId && state.teams[curTeamId] ? state.teams[curTeamId].name : "他隊")}選擇中…</div>
 <div style="display:flex;gap:6px;">
@@ -9361,7 +9480,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
               if (rel.isForeign) {
                 rel.team = "FOREIGN_POOL";
                 if (!state.openForeignIds.includes(rel.id)) state.openForeignIds.push(rel.id);
-                logNews(`🌎 外籍洋將【${rel.name}】釋出並重返 150 人外籍總庫。`);
+                logNews(`🌎 外籍洋將【${rel.name}】釋出並重返外籍總庫。`);
               } else {
                 rel.team = "FREE_AGENT";
                 state.releasedFA.unshift(rel);
@@ -9537,7 +9656,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
 
           if (e.target.closest("#btn-send-trade")) {
             if (getWeekStage(state.week).code !== "REGULAR" || state.regularGames >= 100) {
-              showToast(state.regularGames >= 100 ? "⚠️ 已過第 100 場交易大限！" : (getWeekStage(state.week).code === "SPRING" ? "⚠️ 交易尚未開市，例行賽開打後開放！" : "⚠️ 目前休市，交易於例行賽期間開放！"));
+              showToast(state.regularGames >= 100 ? "⚠️ 已過第 90 場交易大限！" : (getWeekStage(state.week).code === "SPRING" ? "⚠️ 交易尚未開市，例行賽開打後開放！" : "⚠️ 目前休市，交易於例行賽期間開放！"));
               return;
             }
             if (100 - state.regularGames < 5) {
@@ -10658,33 +10777,32 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const userRuns = isHome ? res.homeRuns : res.awayRuns;
         const oppRuns = isHome ? res.awayRuns : res.homeRuns;
         applyLiveStats(ctx);
-        if (userWon) oppTeam.losses += 1; else oppTeam.wins += 1;
-        const opps = TEAMS_CONFIG.filter(t => !t.isUser);
-        const otherRest = opps.filter(o => o.id !== oppTeam.id);
-        const rotL = otherRest.length ? state.regularGames % otherRest.length : 0; // v65 七隊輪空輪替
-        const otherOpps = [...otherRest.slice(rotL), ...otherRest.slice(0, rotL)];
-        for (let k = 0; k + 1 < otherOpps.length; k += 2) {
-          const o1 = otherOpps[k];
-          const o2 = otherOpps[k + 1];
-          const aiRes = playMatch(state.teams[o1.id], state.teams[o2.id], true);
-          if (aiRes.homeWon) { state.teams[o1.id].wins += 1; state.teams[o2.id].losses += 1; }
-          else { state.teams[o2.id].wins += 1; state.teams[o1.id].losses += 1; }
-        }
-        state.regularGames += 1;
-        maybeSnapshotHalf1(); // v51
+        if (userWon) { oppTeam.losses += 1; } else { oppTeam.wins += 1; } // 我方勝敗由 settleUserGame 計
+        // v66：同輪其餘兩場 AI 對戰同步結算，輪次推進（七隊等場次）
+        const round = Number(state.scheduleRound) || 0;
+        scheduleRoundMatches(round).forEach(m => {
+          if (m.homeId === USER_TEAM_ID || m.awayId === USER_TEAM_ID) return;
+          const home = state.teams[m.homeId], away = state.teams[m.awayId];
+          const aiRes = playMatch(home, away, true);
+          if (aiRes.homeWon) { home.wins += 1; away.losses += 1; }
+          else { away.wins += 1; home.losses += 1; }
+        });
+        state.scheduleRound = round + 1;
+        state.regularGames = Math.min(REGULAR_TOTAL_GAMES, (Number(state.regularGames) || 0) + 1);
+        maybeSnapshotHalf1();
         settleUserGame(userWon, oppTeam.name, isHome);
         if (state.regularGames % 10 === 0 && state.inSeasonTraining.length > 0) finishInSeasonTraining();
-        if (state.regularGames === 100) logNews("⏰ 【第 100 場交易大限】例行賽已達第 100 場，本季球員交易正式截止！");
-        if (state.regularGames >= 130) { logNews("🏁 【130 場例行賽圓滿落幕】年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！"); settleSeasonAwards(); }
+        if (state.regularGames === TRADE_DEADLINE_GAME) logNews("⏰ 【第 90 場交易大限】例行賽已達第 90 場，本季球員交易正式截止！");
+        if (state.scheduleRound >= SCHEDULE_ROUNDS) { state.regularGames = REGULAR_TOTAL_GAMES; logNews("🏁 【120 場例行賽圓滿落幕】七隊同打 120 場，年度戰績與例行賽球員個人成績統計完成，即將進入季後賽！"); settleSeasonAwards(); }
         SoundFX.bat();
-        logNews(`⚾ 第${state.season}季例行賽（${state.regularGames}/130場）：實況戰對${oppTeam.name} ${userRuns}:${oppRuns}（${userWon ? "勝" : "負"}）。`);
-        if (state.regularGames >= 130 && state.week < 32) {
+        logNews(`⚾ 第${state.season}季例行賽（${state.regularGames}/120場）：實況戰對${oppTeam.name} ${userRuns}:${oppRuns}（${userWon ? "勝" : "負"}）。`);
+        if (state.scheduleRound >= SCHEDULE_ROUNDS && state.week < 32) {
           state.week = 32;
           initPlayoffs();
           stepPlayoffs();
           processWeeklyCycle();
         } else if (state.week < 31) {
-          const targetWeek = Math.min(31, 6 + Math.floor(state.regularGames / 5));
+          const targetWeek = Math.min(31, 6 + Math.floor(state.regularGames * 26 / REGULAR_TOTAL_GAMES));
           while (state.week < targetWeek) {
             state.week += 1;
             processWeeklyCycle();
@@ -10694,15 +10812,28 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
       }
       function startLiveRegularGame() {
         if (!state || liveCtx) return;
-        if (getWeekStage(state.week).code !== "REGULAR" || state.regularGames >= 130) {
+        if (getWeekStage(state.week).code !== "REGULAR" || state.regularGames >= 120) {
           showToast("⚠️ 目前沒有可實況的例行賽。");
           return;
         }
         if (!CheerBGM.unlocked) CheerBGM.unlock();
-        const opps = TEAMS_CONFIG.filter(t => !t.isUser);
-        const oppCfg = opps[state.regularGames % opps.length];
-        const opp = state.teams[oppCfg.id];
-        const isHome = state.regularGames % 2 === 0;
+        // v66：玩家輪空輪先自動模擬該輪 AI 對戰，直到玩家下一場
+        let nx = nextUserMatchInfo();
+        while (nx && nx.round > (Number(state.scheduleRound) || 0)) {
+          const round = Number(state.scheduleRound) || 0;
+          scheduleRoundMatches(round).forEach(m => {
+            const home = state.teams[m.homeId], away = state.teams[m.awayId];
+            const aiRes = playMatch(home, away, true);
+            if (aiRes.homeWon) { home.wins += 1; away.losses += 1; }
+            else { away.wins += 1; home.losses += 1; }
+          });
+          state.scheduleRound = round + 1;
+          maybeSnapshotHalf1();
+          nx = nextUserMatchInfo();
+        }
+        if (!nx) { showToast("⚠️ 目前沒有可實況的例行賽。"); return; }
+        const opp = state.teams[nx.oppId];
+        const isHome = nx.isHome;
         const me = state.teams[USER_TEAM_ID];
         const ctx = buildLiveContext(isHome ? me : opp, isHome ? opp : me, {
           mode: "regular",
