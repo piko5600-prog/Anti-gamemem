@@ -1167,7 +1167,7 @@
     .live-field img.bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
     /* v25: 公仔縮小符合球場比例（20px，遠近以 --fig-scale 微調） */
     .live-fig {
-      position: absolute; width: 20px; height: 29px; margin-left: -10px; margin-top: -26px;
+      position: absolute; width: 22px; height: 31px; margin-left: -11px; margin-top: -28px;
       transition: left 0.45s ease, top 0.45s ease; pointer-events: none; z-index: 3;
     }
     .live-fig .fig { position: absolute; inset: 0; display: block; }
@@ -1183,9 +1183,9 @@
       position: absolute; left: 50%; top: 13px; width: 18px; height: 17px; margin-left: -9px;
       border-radius: 7px 7px 4px 4px; display: block; box-shadow: inset -3px -3px 5px rgba(0,0,0,0.22), inset 2px 2px 3px rgba(255,255,255,0.25);
     }
-    .live-fig .fig svg { width: 20px; height: 24px; display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.45)); }
+    .live-fig .fig svg { width: 22px; height: 26px; display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.45)); }
     .live-fig .fig-label {
-      position: absolute; left: 50%; transform: translateX(-50%); top: 23px;
+      position: absolute; left: 50%; transform: translateX(-50%); top: 25px;
       font-size: 7.5px; font-weight: 900; color: #fff; background: rgba(2, 12, 24, 0.72);
       border-radius: 4px; padding: 0 3px; white-space: nowrap; line-height: 1.35;
     }
@@ -10594,34 +10594,69 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         const b = Math.min(255, Math.round((n & 255) * f));
         return `rgb(${r},${g},${b})`;
       }
+      // v62: 六隊球衣重新設計（隊色＋logo元素紋樣各異）＋參考舊PC棒球遊戲斜俯視Q版小公仔
+      const LIVE_KIT_DESIGN = {
+        SEAGULLS:  { design: "wave",    initial: "G", accent: "#38bdf8", capAccent: "#f8fafc" },
+        LIONS:     { design: "crown",   initial: "L", accent: "#f59e0b", capAccent: "#fde68a" },
+        KNIGHTS:   { design: "shield",  initial: "K", accent: "#c4b5fd", capAccent: "#e2e8f0" },
+        TIGERS:    { design: "tiger",   initial: "T", accent: "#111827", capAccent: "#111827" },
+        FALCONS:   { design: "wing",    initial: "F", accent: "#5eead4", capAccent: "#f0fdfa" },
+        ELEPHANTS: { design: "steel",   initial: "E", accent: "#64748b", capAccent: "#f8fafc" }
+      };
       function liveKit(team, isHomeSide) {
         const c = teamColorOf(team);
+        const d = LIVE_KIT_DESIGN[team.id] || LIVE_KIT_DESIGN.SEAGULLS;
         return isHomeSide
-          ? { key: team.id + "-home", cap: liveShade(c, 0.72), jersey: liveShade(c, 0.82), trim: "#ffffff", pants: "#f8fafc", stripe: liveShade(c, 0.6) }
-          : { key: team.id + "-away", cap: c, jersey: "#ffffff", trim: c, pants: "#e2e8f0", stripe: c };
+          ? { key: team.id + "-home", teamId: team.id, home: true, design: d.design, initial: d.initial, accent: d.accent, capAccent: d.capAccent,
+              cap: liveShade(c, 0.62), capBrim: liveShade(c, 0.45), jersey: liveShade(c, 0.8), trim: "#ffffff",
+              pants: "#f8fafc", stripe: liveShade(c, 0.55), socks: liveShade(c, 0.62), pattern: "rgba(255,255,255,0.92)" }
+          : { key: team.id + "-away", teamId: team.id, home: false, design: d.design, initial: d.initial, accent: d.accent, capAccent: d.capAccent,
+              cap: liveShade(c, 0.78), capBrim: liveShade(c, 0.55), jersey: "#ffffff", trim: c,
+              pants: "#e8edf3", stripe: c, socks: liveShade(c, 0.78), pattern: c };
+      }
+      let liveDollSeq = 0;
+      function liveKitPattern(kit) {
+        const p = kit.pattern, a = kit.accent;
+        switch (kit.design) {
+          case "wave": return `<path d="M9 24.5 q4.5 -3.4 9 0 q4.5 3.4 9 0 l0 3 q-4.5 3.4 -9 0 q-4.5 -3.4 -9 0 z" fill="${a}" opacity="0.95"/><path d="M9 21.8 q4.5 -3.2 9 0 q4.5 3.2 9 0" stroke="${p}" stroke-width="1.5" fill="none"/>`;
+          case "crown": return `<path d="M13.4 25.6 l1.2 -3.6 2 2.4 1.4 -3.4 1.4 3.4 2 -2.4 1.2 3.6 z" fill="#f59e0b" stroke="#b45309" stroke-width="0.5"/><rect x="13.4" y="26" width="9.2" height="1.5" fill="#f59e0b"/><path d="M11 19.4 l14 0" stroke="${a}" stroke-width="1.3"/>`;
+          case "shield": return `<path d="M13.8 20.6 h8.4 v4.6 q0 3.6 -4.2 5 q-4.2 -1.4 -4.2 -5 z" fill="${kit.home ? "rgba(255,255,255,0.16)" : "rgba(124,58,237,0.14)"}" stroke="${p}" stroke-width="1.1"/><path d="M18 21.4 v7.4 M14.8 24 h6.4" stroke="${a}" stroke-width="1.7"/>`;
+          case "tiger": return `<path d="M10 21 l5 2.2 l-5 1.6 z M26 21 l-5 2.2 l5 1.6 z M10.4 26.4 l4.6 1.8 l-4.4 1.4 z M25.6 26.4 l-4.6 1.8 l4.4 1.4 z" fill="#111827" opacity="0.92"/>`;
+          case "wing": return `<path d="M10.2 25.8 q7.8 -6.4 15.6 0 q-7.8 -2.2 -15.6 0 z" fill="${a}"/><path d="M11.4 28.6 q6.6 -4.8 13.2 0 q-6.6 -1.7 -13.2 0 z" fill="${p}" opacity="0.85"/>`;
+          case "steel": return `<path d="M11 22.2 h14 M11 27.8 h14" stroke="${a}" stroke-width="1.6"/><circle cx="13" cy="25" r="1.05" fill="${a}"/><circle cx="18" cy="25" r="1.05" fill="${p}"/><circle cx="23" cy="25" r="1.05" fill="${a}"/>`;
+          default: return "";
+        }
       }
       function liveDollSvg(kit, tone, role) {
+        const uid = "ld" + (++liveDollSeq);
         const glove = role !== "field" ? "" :
-          `<ellipse cx="7" cy="27" rx="4.6" ry="5.4" fill="#92400e" stroke="#78350f" stroke-width="1"/><ellipse cx="7" cy="26" rx="2.6" ry="3.2" fill="#b45309"/>`;
+          `<path d="M3.2 24.6 q-1.8 4.8 1.8 7.4 q3.8 2.6 6.2 -0.8 q2 -3 -0.6 -6.2 q-3.4 -3.6 -7.4 -0.4 z" fill="#8a4b16" stroke="#5f3208" stroke-width="0.9"/><path d="M4.6 26.2 q2.8 -1.8 5.2 0.4 M5 29.4 q2.6 1.6 5 0" stroke="#d99a4e" stroke-width="0.8" fill="none"/>`;
         const bat = role === "bat" ?
-          `<rect x="27" y="2" width="3.4" height="17" rx="1.7" fill="#d6a35c" stroke="#92400e" stroke-width="0.7" transform="rotate(28 29 10)"/>` : "";
-        const helmet = (role === "bat" || role === "run") ?
-          `<path d="M8.8 12.4 a9.2 9.2 0 0 1 18.4 0 l0 2.6 -18.4 0 z" fill="${kit.cap}"/><rect x="7.4" y="14" width="21.2" height="2.6" rx="1.3" fill="${kit.cap}"/>` :
-          `<path d="M9.2 11.8 a8.8 8.8 0 0 1 17.6 0 z" fill="${kit.cap}"/><ellipse cx="18" cy="12.2" rx="9.4" ry="2.1" fill="${kit.cap}"/>`;
-        return `<svg viewBox="0 0 36 42" aria-hidden="true">${bat}
-          <rect x="12.6" y="31" width="4.4" height="7.6" rx="1.6" fill="${kit.pants}"/><rect x="19" y="31" width="4.4" height="7.6" rx="1.6" fill="${kit.pants}"/>
-          <ellipse cx="14.4" cy="39.6" rx="3.4" ry="1.8" fill="#1f2937"/><ellipse cx="21.6" cy="39.6" rx="3.4" ry="1.8" fill="#1f2937"/>
-          <rect x="6.4" y="20" width="4.6" height="9" rx="2.2" fill="${kit.jersey}" transform="rotate(14 8.7 22)"/>
-          <rect x="25" y="20" width="4.6" height="9" rx="2.2" fill="${kit.jersey}" transform="rotate(-14 27.3 22)"/>
-          <path d="M10.6 18.6 q7.4 -2.6 14.8 0 l1.2 13.4 q-8.6 2 -17.2 0 z" fill="${kit.jersey}" stroke="rgba(15,23,42,0.35)" stroke-width="0.8"/>
-          <rect x="17.2" y="18" width="1.6" height="13.6" fill="${kit.trim}"/>
-          <rect x="10" y="30.6" width="16" height="2.2" fill="${kit.stripe}"/>
-          <circle cx="8.2" cy="29.4" r="2.5" fill="${tone}"/><circle cx="27.8" cy="29.4" r="2.5" fill="${tone}"/>
+          `<path d="M28.6 15.5 L34.6 2.8 q0.5 -1.1 1.5 -0.6 q0.9 0.5 0.5 1.6 L31 16.4 z" fill="#e3b06a" stroke="#92400e" stroke-width="0.7"/><rect x="27.4" y="14.6" width="3.4" height="2.2" rx="1" fill="#7c4a12" transform="rotate(-24 29 15.7)"/>` : "";
+        const headwear = (role === "bat" || role === "run") ?
+          `<path d="M8.6 12.6 a9.4 9.4 0 0 1 18.8 0 l0 2.2 -18.8 0 z" fill="${kit.cap}"/><path d="M10.4 8.6 a8.6 8.6 0 0 1 6.4 -3.4" stroke="rgba(255,255,255,0.55)" stroke-width="1.6" fill="none" stroke-linecap="round"/><rect x="6.9" y="14.1" width="22.2" height="2.7" rx="1.35" fill="${kit.capBrim}"/><path d="M8.8 14.6 h4.6 v4.4 q-2.3 1.4 -4.6 0 z" fill="${kit.cap}"/><text x="18" y="12.2" text-anchor="middle" font-size="6.4" font-weight="900" fill="${kit.capAccent}" font-family="Arial,sans-serif">${kit.initial}</text>` :
+          `<path d="M9 12 a9 9 0 0 1 18 0 z" fill="${kit.cap}"/><path d="M18 3.4 v8.4 M12.6 5 q2 3.4 2.2 7 M23.4 5 q-2 3.4 -2.2 7" stroke="rgba(0,0,0,0.22)" stroke-width="0.8" fill="none"/><ellipse cx="18" cy="12.5" rx="11" ry="2.5" fill="${kit.capBrim}"/><ellipse cx="18" cy="11.9" rx="10.2" ry="2.1" fill="${kit.cap}"/><text x="18" y="10.6" text-anchor="middle" font-size="6.2" font-weight="900" fill="${kit.capAccent}" font-family="Arial,sans-serif">${kit.initial}</text>`;
+        return `<svg viewBox="0 0 36 42" aria-hidden="true"><defs><clipPath id="${uid}"><path d="M10.4 18.4 q7.6 -2.8 15.2 0 l1.3 13.2 q-8.9 2.1 -17.8 0 z"/></clipPath></defs>${bat}
+          <ellipse cx="18" cy="40.6" rx="8.6" ry="1.7" fill="rgba(0,0,0,0.28)"/>
+          <path d="M12.4 30.8 h4.8 l-0.4 6.2 h-4.4 z" fill="${kit.pants}"/><path d="M18.8 30.8 h4.8 l0.4 6.2 h-4.4 z" fill="${kit.pants}"/>
+          <path d="M16.4 31 l-0.3 5.8 M19.6 31 l0.3 5.8" stroke="${kit.stripe}" stroke-width="1"/>
+          <rect x="12.4" y="36.6" width="4.4" height="2.6" fill="${kit.socks}"/><rect x="19.2" y="36.6" width="4.4" height="2.6" fill="${kit.socks}"/>
+          <path d="M11.2 39 h6.4 q1.2 0.8 0.4 1.7 h-7.2 q-0.8 -1 0.4 -1.7 z" fill="#172033"/><path d="M18.4 39 h6.4 q1.2 0.8 0.4 1.7 h-7.2 q-0.8 -1 0.4 -1.7 z" fill="#172033"/>
+          <path d="M10.8 19.4 q-4.6 1.4 -5.2 6 l3.8 1.2 q1 -3.2 2.6 -4.4 z" fill="${kit.jersey}" stroke="rgba(15,23,42,0.3)" stroke-width="0.7"/>
+          <path d="M25.2 19.4 q4.6 1.4 5.2 6 l-3.8 1.2 q-1 -3.2 -2.6 -4.4 z" fill="${kit.jersey}" stroke="rgba(15,23,42,0.3)" stroke-width="0.7"/>
+          <path d="M6.2 25.4 l3.4 0.9 -0.8 3.4 q-2.4 0.4 -3.4 -1.4 z" fill="${tone}"/><path d="M29.8 25.4 l-3.4 0.9 0.8 3.4 q2.4 0.4 3.4 -1.4 z" fill="${tone}"/>
+          <path d="M10.4 18.4 q7.6 -2.8 15.2 0 l1.3 13.2 q-8.9 2.1 -17.8 0 z" fill="${kit.jersey}" stroke="rgba(15,23,42,0.38)" stroke-width="0.8"/>
+          <g clip-path="url(#${uid})">${liveKitPattern(kit)}<path d="M14.6 17.2 L18 21 L21.4 17.2 L20 16.2 L18 18.6 L16 16.2 z" fill="${kit.trim}"/><rect x="17.45" y="20.6" width="1.1" height="11" fill="${kit.trim}" opacity="0.9"/></g>
+          <rect x="9.8" y="30.4" width="16.4" height="2.3" rx="0.6" fill="${kit.stripe}"/><rect x="16.4" y="30.7" width="3.2" height="1.7" fill="#f8fafc" stroke="rgba(15,23,42,0.4)" stroke-width="0.5"/>
+          <circle cx="7.4" cy="29.8" r="2.3" fill="${tone}"/><circle cx="28.6" cy="29.8" r="2.3" fill="${tone}"/>
           ${glove}
-          <circle cx="18" cy="11.6" r="8.6" fill="${tone}"/>
-          <circle cx="14.8" cy="13.8" r="1.25" fill="#1f2937"/><circle cx="21.2" cy="13.8" r="1.25" fill="#1f2937"/>
-          <path d="M15.4 16.6 q2.6 1.9 5.2 0" stroke="#9a3412" stroke-width="1" fill="none" stroke-linecap="round"/>
-          ${helmet}</svg>`;
+          <circle cx="9.4" cy="12.8" r="1.9" fill="${tone}"/><circle cx="26.6" cy="12.8" r="1.9" fill="${tone}"/>
+          <circle cx="18" cy="12" r="8.4" fill="${tone}"/>
+          <path d="M10.2 10.8 q0.6 4.4 2.2 6.2 l1.4 -5.6 z M25.8 10.8 q-0.6 4.4 -2.2 6.2 l-1.4 -5.6 z" fill="#3f2a1d"/>
+          <circle cx="14.9" cy="14" r="1.15" fill="#172033"/><circle cx="21.1" cy="14" r="1.15" fill="#172033"/>
+          <path d="M15.6 16.9 q2.4 1.7 4.8 0" stroke="#9a3412" stroke-width="1" fill="none" stroke-linecap="round"/>
+          <circle cx="12.8" cy="16.2" r="1.25" fill="rgba(244,114,182,0.4)"/><circle cx="23.2" cy="16.2" r="1.25" fill="rgba(244,114,182,0.4)"/>
+          ${headwear}</svg>`;
       }
       function makeLiveFig(p, kit, tag, role) {
         const el = document.createElement("div");
