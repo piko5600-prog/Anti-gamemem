@@ -3180,6 +3180,12 @@
         // v52：選秀待簽約正規化（舊存檔補空清單）
         if (!Array.isArray(merged.draftSignings)) merged.draftSignings = [];
         merged.draftSignings = merged.draftSignings.filter(e => e && typeof e === "object" && e.player && e.player.id && merged.teams[e.teamId]);
+        // v56：舊存檔累積的過季待簽約，載入時簽約權失效返回選秀池
+        merged.draftSignings.filter(e => (Number(e.season) || merged.season) < merged.season).forEach(e => {
+          e.player.team = "DRAFT_POOL"; e.player.squad = "FARM";
+          if (Array.isArray(merged.draftPool) && !merged.draftPool.some(x => x && x.id === e.player.id)) merged.draftPool.unshift(e.player);
+        });
+        merged.draftSignings = merged.draftSignings.filter(e => (Number(e.season) || merged.season) >= merged.season);
         merged.draftSignings.forEach(e => {
           ensurePlayerStats(e.player);
           e.player.squad = "DRAFT_UNSIGNED";
@@ -3191,6 +3197,28 @@
           e.agreed = !!e.agreed;
         });
 
+        // v56：畸形存檔硬化——名單非陣列時退回該隊預設名單，非物件球員直接濾除，不讓載入 throw
+        Object.keys(merged.teams).forEach(id => {
+          const t = merged.teams[id];
+          if (!t || typeof t !== "object") { merged.teams[id] = base.teams[id]; return; }
+          if (!Array.isArray(t.roster)) t.roster = (base.teams[id] && base.teams[id].roster) || [];
+          t.roster = t.roster.filter(p => p && typeof p === "object" && p.id);
+          t.wins = Math.max(0, Number(t.wins) || 0);
+          t.losses = Math.max(0, Number(t.losses) || 0);
+          if (!t.name && base.teams[id]) { t.name = base.teams[id].name; t.short = base.teams[id].short; t.isUser = base.teams[id].isUser; }
+          if (!t.id) t.id = id;
+        });
+        ["foreignPool100", "u18Pool", "draftPool", "releasedFA", "obLegends"].forEach(k => {
+          if (Array.isArray(merged[k])) merged[k] = merged[k].filter(p => p && typeof p === "object" && p.id);
+        });
+        if (Array.isArray(merged.pendingTrades)) {
+          merged.pendingTrades = merged.pendingTrades
+            .filter(tr => tr && typeof tr === "object" && merged.teams[tr.partnerId])
+            .map(tr => ({ ...tr,
+              myIds: [...new Set((Array.isArray(tr.myIds) ? tr.myIds : []).filter(Boolean))].slice(0, 3),
+              theirIds: [...new Set((Array.isArray(tr.theirIds) ? tr.theirIds : []).filter(Boolean))].slice(0, 3),
+              weeksLeft: Math.max(0, Number(tr.weeksLeft) || 0) }));
+        }
         Object.values(merged.teams).forEach(t => {
           if (t && Array.isArray(t.roster)) t.roster.forEach(ensurePlayerStats);
         });
@@ -3260,10 +3288,19 @@
 
         // v15：啦啦隊人氣／事件／訓練欄位正規化（舊存檔保留既有人氣與資金）
         merged.finance.eventExp = Math.max(0, Number(merged.finance.eventExp) || 0);
-        Object.values(merged.teamCheerleaders || {}).forEach(list => {
-          if (Array.isArray(list)) list.forEach(normalizeCheerMember);
+        Object.keys(merged.teamCheerleaders || {}).forEach(id => {
+          const list = merged.teamCheerleaders[id];
+          if (!Array.isArray(list) || !list.some(c => c && typeof c === "object")) {
+            merged.teamCheerleaders[id] = base.teamCheerleaders[id] || [];
+          } else {
+            merged.teamCheerleaders[id] = list.filter(c => c && typeof c === "object");
+          }
+          merged.teamCheerleaders[id].forEach(normalizeCheerMember);
         });
-        if (Array.isArray(merged.cheerReservePool)) merged.cheerReservePool.forEach(normalizeCheerMember);
+        if (Array.isArray(merged.cheerReservePool)) {
+          merged.cheerReservePool = merged.cheerReservePool.filter(c => c && typeof c === "object");
+          merged.cheerReservePool.forEach(normalizeCheerMember);
+        }
         merged.cheerSystem = normalizeCheerSystem(merged.cheerSystem, merged);
         assignAvatars(merged); // v37：舊存檔補頭像編號（保留既有、重複者重配）
 
@@ -3813,8 +3850,11 @@
         const streakBonus = Math.min(35, Math.max(0, state.winStreak) * 4);
         const starBonus = state.starFeverGames > 0 ? 22 : 0;
         const champBonus = state.championships * 5;
-        const ticketPct = Math.max(45, 100 + (stLv - 1) * 10 + cheer.ticketBonus + streakBonus + champBonus);
-        const merchPct = Math.max(45, 100 + (mcLv - 1) * 12 + cheer.merchBonus + starBonus + champBonus);
+        // v56：名單嚴重不足時票房/商品同步萎縮（無球員無比賽可看），28 人以上不受影響
+        const rosterN = (state.teams && state.teams.SEAGULLS && Array.isArray(state.teams.SEAGULLS.roster)) ? state.teams.SEAGULLS.roster.length : 28;
+        const rosterFactor = clampNum(rosterN / 28, 0.12, 1);
+        const ticketPct = Math.max(12, (100 + (stLv - 1) * 10 + cheer.ticketBonus + streakBonus + champBonus) * rosterFactor);
+        const merchPct = Math.max(12, (100 + (mcLv - 1) * 12 + cheer.merchBonus + starBonus + champBonus) * rosterFactor);
         const sponsorBonusPct = Math.round(((gmLv - 1) * 8 + champBonus + cheer.ability.sponsor) * 10) / 10; // v41：品牌大使等贊助能力
         return { ticketPct, merchPct, sponsorBonusPct, cheer };
       }
@@ -5165,17 +5205,30 @@
       }
 
       function getTeamPower(team) {
-        const first = team.roster.filter(p => p.squad === "FIRST");
-        const pool = first.length >= 10 ? first : team.roster;
-        if (!pool.length) return 60;
-        const sum = pool.reduce((acc, p) => {
+        // v56：戰力依「先發打線9＋投手群12」結構計算，缺額以替補水準(38)計，
+        // 避免只留少數菁英（或空名單）反而平均戰力更高；完整一軍與舊制接近。
+        const roster = (team && Array.isArray(team.roster)) ? team.roster.filter(p => p && typeof p === "object" && !p.isOB) : [];
+        const first = roster.filter(p => p.squad === "FIRST");
+        const pool = first.length >= 10 ? first : roster;
+        const scoreOf = (p) => {
           const base = p.isPitcher
             ? ((p.control || 55) * 0.45 + (p.stamina || 55) * 0.3 + ((p.maxSpeed || 145) - 120) * 1.4)
             : ((p.contact || 55) * 0.42 + (p.power || 55) * 0.36 + (p.speed || 55) * 0.22);
-          const abBonus = (p.abilities || []).reduce((s, a) => s + (a.type === "gold" ? 7 : a.type === "blue" ? 3 : a.type === "red" ? -4 : 1), 0);
-          return acc + base + abBonus;
-        }, 0);
-        const basePower = sum / pool.length + coachBonus(team.id).match; // v45：教練團戰力加成
+          const abBonus = (p.abilities || []).reduce((acc, a) => acc + (a.type === "gold" ? 7 : a.type === "blue" ? 3 : a.type === "red" ? -4 : 1), 0);
+          return base + abBonus;
+        };
+        const REPLACEMENT = 38;
+        const bats = pool.filter(p => !p.isPitcher).map(scoreOf).sort((a, b) => b - a).slice(0, 9);
+        const pits = pool.filter(p => p.isPitcher).map(scoreOf).sort((a, b) => b - a).slice(0, 12);
+        while (bats.length < 9) bats.push(REPLACEMENT);
+        while (pits.length < 12) pits.push(REPLACEMENT);
+        const structPower = (bats.reduce((a, v) => a + v, 0) + pits.reduce((a, v) => a + v, 0)) / 21;
+        // 深度校正：正式名單不足 40 人時再扣（傷兵/輪替深度不足），40 人以上不扣
+        const depthFactor = Math.min(1, 0.82 + 0.18 * (roster.length / 40));
+        // 校準：結構戰力高段壓縮，使完整名單六隊差距與舊制相近（避免戰績差距過度放大）
+        const rawPower = structPower * depthFactor;
+        const calibrated = rawPower <= 70 ? rawPower : 70 + (rawPower - 70) * 0.62;
+        const basePower = calibrated + coachBonus(team.id).match; // v45：教練團戰力加成
         if (team.id === "SEAGULLS" && state && state.teams && state.teams.SEAGULLS === team) {
           const lu = ensureLineup();
           if (lu && lu.battingOrder.length >= 5) {
@@ -6231,6 +6284,19 @@
       function startNextSeason() {
         maybeBackfillSeasonAwards(); // v55 跨季重置成績前先補結算本季獎項
         expireUnsignedContracts(); // v53 春訓前一週截止，未簽約自動FA
+        // v56：選秀待簽約有期限——跨季仍未簽者簽約權失效，返回選秀池（避免逐年累積、多年後以舊價簽下）
+        if (Array.isArray(state.draftSignings) && state.draftSignings.length) {
+          const stale = state.draftSignings.filter(e => e && e.player && (Number(e.season) || state.season) <= state.season);
+          if (stale.length) {
+            state.draftSignings = state.draftSignings.filter(e => !stale.includes(e));
+            stale.forEach(e => {
+              const p = e.player;
+              p.team = "DRAFT_POOL"; p.squad = "FARM"; p.rookieCandidate = false;
+              if (!state.draftPool.some(x => x.id === p.id)) state.draftPool.unshift(p);
+            });
+            logNews(`🎓 【選秀簽約權失效】${stale.length} 名待簽約球員跨季未完成簽約，簽約權失效返回選秀池。`);
+          }
+        }
         state.season += 1;
         state.week = 1;
         state.regularGames = 0;
@@ -6285,8 +6351,10 @@
         const me = state.teams.SEAGULLS;
         const them = state.teams[tr.partnerId];
         if (!me || !them) return { ok: false, madeRoom: [] };
-        const outP = (tr.myIds || []).map(id => me.roster.find(p => p.id === id)).filter(Boolean);
-        const inP  = (tr.theirIds || []).map(id => them.roster.find(p => p.id === id)).filter(Boolean);
+        // v56：去重，避免重複 id 使同一球員被複製進兩隊名單
+        const outP = [...new Set(tr.myIds || [])].map(id => me.roster.find(p => p.id === id)).filter(Boolean);
+        const inP  = [...new Set(tr.theirIds || [])].map(id => them.roster.find(p => p.id === id)).filter(Boolean)
+          .filter(p => !outP.some(x => x.id === p.id));
         if (me.roster.length - outP.length + inP.length > 60) {
           logNews("⚠️ 交易後我方將超過 60 人編制上限，交易自動取消。");
           return { ok: false, madeRoom: [] };
