@@ -1057,6 +1057,9 @@
       margin: 6px 0 2px; text-shadow: 0 3px 14px rgba(0,0,0,0.7);
     }
     .start-subtitle { font-size: 14px; font-weight: 800; color: #7dd3fc; margin-bottom: 6px; }
+    .team-logo { object-fit: contain; vertical-align: middle; flex: 0 0 auto; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+    .team-logo-fb { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 900; vertical-align: middle; flex: 0 0 auto; border: 2px solid rgba(255,255,255,.75); box-sizing: border-box; }
+    .start-logos { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 2px 0 10px; flex-wrap: nowrap; }
     .start-desc { font-size: 12.5px; color: #cbd5e1; line-height: 1.6; margin-bottom: 18px; }
     .start-btn {
       display: block; width: 100%; min-height: 58px; margin: 10px 0;
@@ -1368,6 +1371,7 @@
         <div class="start-ball">⚾</div>
         <div class="start-title" id="start-title">榮耀球團</div>
         <div class="start-subtitle">王牌經理人 ・ Glory Club: Ace Manager</div>
+        <div class="start-logos" id="start-logos" aria-label="六隊隊徽"></div>
         <div class="start-desc">帶領港都海鷗衝擊總冠軍，打造 20 年王朝！<br>請選擇如何開始這次經營：</div>
         <div class="season-countdown" id="season-countdown"></div>
         <button type="button" class="start-btn primary" id="btn-start-new">🌸 開啟新遊戲
@@ -1491,6 +1495,44 @@
         if (!teamOrId) return "#2563eb";
         if (typeof teamOrId === "string") return TEAM_COLORS[teamOrId] || "#2563eb";
         return teamOrId.color || TEAM_COLORS[teamOrId.id] || "#2563eb";
+      }
+      // v61: 六隊 AI logo（logos.js 背景載入，未到齊前隊色圓標佔位）
+      let teamLogos = null;
+      let logoLoadStarted = false;
+      function teamLogoHtml(teamOrId, size) {
+        const id = typeof teamOrId === "string" ? teamOrId : (teamOrId && teamOrId.id);
+        const cfg = TEAMS_CONFIG.find(t => t.id === id);
+        if (!cfg) return "";
+        const px = size || 24;
+        if (teamLogos && teamLogos[id]) return `<img class="team-logo" src="${teamLogos[id]}" width="${px}" height="${px}" alt="${cfg.name}隊徽" loading="lazy">`;
+        return `<span class="team-logo-fb" style="width:${px}px;height:${px}px;background:${cfg.color};font-size:${Math.max(9, Math.round(px * 0.42))}px;" aria-label="${cfg.name}隊徽">${cfg.short.slice(0, 1)}</span>`;
+      }
+      function renderStartLogos() {
+        const el = document.getElementById("start-logos");
+        if (el) el.innerHTML = TEAMS_CONFIG.map(t => teamLogoHtml(t.id, t.isUser ? 54 : 42)).join("");
+      }
+      function loadTeamLogos() {
+        renderStartLogos();
+        if (logoLoadStarted) return;
+        logoLoadStarted = true;
+        try {
+          const sc = document.createElement("script");
+          sc.src = "logos.js"; sc.async = true;
+          sc.onload = () => {
+            try {
+              const logos = window.__GLORY_LOGOS__;
+              if (!logos || !TEAMS_CONFIG.every(t => typeof logos[t.id] === "string")) return;
+              teamLogos = logos;
+              renderStartLogos();
+              if (state && gameStarted) renderAll();
+              const pm = document.getElementById("player-modal");
+              if (pm && pm.classList.contains("open") && lastOpenPlayerId) openPlayerCard(lastOpenPlayerId);
+              if (typeof liveCtx !== "undefined" && liveCtx) renderLiveScorebar(liveCtx);
+            } catch (_e) {}
+          };
+          sc.onerror = () => {};
+          document.head.appendChild(sc);
+        } catch (_e) {}
       }
 
       // ==================== v37：全體球員 AI 頭像圖鑑 ====================
@@ -2137,7 +2179,7 @@
               <div style="font-size:10.5px;color:#94a3b8;">隨一軍例行賽進度自動模擬，產生打擊／投球數據並影響球員成長；二軍成績不計入一軍數據。</div>
               ${rows.map((r, i) => `
                 <div class="row-between" style="padding:4px 8px;border-radius:7px;background:${r.t.isUser ? "rgba(52,211,153,0.16)" : "#0f1d30"};border:1px solid ${r.t.isUser ? "#34d399" : "#1e293b"};">
-                  <span><b style="color:#94a3b8;margin-right:6px;">#${i + 1}</b><b>${esc(r.t.name)}二軍</b></span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;"><b style="color:#94a3b8;">#${i + 1}</b>${teamLogoHtml(r.t.id, 24)}<b>${esc(r.t.name)}二軍</b></span>
                   <span>${r.w}勝 ${r.l}敗</span>
                 </div>`).join("")}
               ${recent.length ? `<div style="font-size:11px;color:#cbd5e1;">最近：${recent.map(x => `第${x.n}場 ${x.home ? "主" : "客"} vs ${esc(x.opp)} ${x.us}:${x.them}（${x.won ? "勝" : "敗"}）`).join("・")}</div>` : `<div style="font-size:11px;color:#94a3b8;">例行賽開打後二軍同步開賽。</div>`}
@@ -2724,7 +2766,7 @@
           </div>
           ${TEAMS_CONFIG.filter(t => !t.isUser).map(t => `
           <div class="card-box">
-            <div class="row-between"><span style="font-weight:900;color:${t.color};">${esc(t.name)}教練團（5 位）</span>
+            <div class="row-between"><span style="font-weight:900;color:${t.color};display:inline-flex;align-items:center;gap:6px;">${teamLogoHtml(t.id, 26)}${esc(t.name)}教練團（5 位）</span>
             <span style="font-size:10.5px;color:#94a3b8;">戰力加成 +${coachBonus(t.id).match}</span></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">${coachesOf(t.id).map(c => coachCardHtml(c, "", t.color)).join("")}</div>
           </div>`).join("")}`;
@@ -7717,7 +7759,7 @@
                 <span class="pi-role"><span>${esc(roleTxt)}</span><span>${esc(tbTxt)}</span></span>
               </div>
               <div style="padding:6px 10px 0;font-size:11px;color:#cbd5e1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <span>年齡 <b>${p.age}歲</b>・年薪 <b>${p.salary}萬</b>・所屬 <b>${esc(getTeamDisplayName(p.team))}</b>${p.contract ? `・${contractLabel(p)}` : ""}</span>
+                <span>年齡 <b>${p.age}歲</b>・年薪 <b>${p.salary}萬</b>・所屬 ${teamLogoHtml(p.team, 20)} <b>${esc(getTeamDisplayName(p.team))}</b>${p.contract ? `・${contractLabel(p)}` : ""}</span>
                 ${p.isForeign ? `<span style="background:#7e22ce;color:#f3e8ff;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">外籍洋將</span>` : ""}
                 ${p.isStar ? `<span style="background:#be123c;color:#ffe4e6;padding:1px 6px;border-radius:5px;font-size:10px;font-weight:800;">看板球星</span>` : ""}
                 ${p.reincarnatedFrom ? `<span style="color:#fde047;">✨ 轉生前世：${esc(p.reincarnatedFrom)}</span>` : ""}
@@ -8167,7 +8209,7 @@
               <span style="font-size:10px;color:#94a3b8;">點欄位排序・點球員看詳情</span>
             </div>
             ${qualificationNoteHtml()}
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">${teamBtn("ALL", "全聯盟")}${Object.values(state.teams).map(tm => teamBtn(tm.id, esc(tm.short))).join("")}</div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">${teamBtn("ALL", "全聯盟")}${Object.values(state.teams).map(tm => teamBtn(tm.id, teamLogoHtml(tm.id, 18) + " " + esc(tm.short))).join("")}</div>
             <div style="display:flex;gap:4px;">${typeBtn("bat", "🏏 打擊成績")}${typeBtn("pit", "⚾ 投手成績")}<span style="margin-left:auto;font-size:10.5px;color:#94a3b8;align-self:center;">共 ${total} 人${rateSort ? `・達基數 ${qualifiedCount} 人` : ""}${total > 60 ? "（顯示前 60）" : ""}</span></div>
             <div style="display:flex;align-items:center;gap:3px;padding:0 4px;">
               <span style="flex:0 0 20px;"></span><span style="flex:0 0 28px;"></span>
@@ -8293,7 +8335,7 @@
                 const pct = (t.wins / Math.max(1, t.wins + t.losses)).toFixed(3);
                 return `
                   <div class="row-between" style="padding:6px 8px;border-radius:8px;background:${t.isUser?"rgba(14,165,233,0.18)":"#0f1d30"};border:1px solid ${t.isUser?"#38bdf8":"#1e293b"};">
-                    <span><b style="color:${i<3?"#fbbf24":"#94a3b8"};margin-right:6px;">#${i+1}</b><b>${esc(t.name)}</b>${po && po.v51 && po.h1Champ===t.id ? ' <span style="color:#fbbf24;font-size:10px;">🏅上半季冠軍</span>' : ""}${po && po.v51 && po.h2Champ===t.id ? ' <span style="color:#fbbf24;font-size:10px;">🏅下半季冠軍</span>' : ""}</span>
+                    <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;"><b style="color:${i<3?"#fbbf24":"#94a3b8"};">#${i+1}</b>${teamLogoHtml(t.id, 28)}<b>${esc(t.name)}</b>${po && po.v51 && po.h1Champ===t.id ? ' <span style="color:#fbbf24;font-size:10px;">🏅上半季冠軍</span>' : ""}${po && po.v51 && po.h2Champ===t.id ? ' <span style="color:#fbbf24;font-size:10px;">🏅下半季冠軍</span>' : ""}</span>
                     <span>${t.wins}勝 ${t.losses}敗 <b style="color:#fde047;">(${pct})</b></span>
                   </div>
                 `;
@@ -10666,7 +10708,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         let html = `<div style="overflow-x:auto;"><table class="live-ls"><tr><th></th>${Array.from({ length: maxInn }, (_, i) => `<th>${i + 1}</th>`).join("")}<th>R</th><th>H</th></tr>`;
         ["away", "home"].forEach(key => {
           const s = ctx.sides[key];
-          html += `<tr><td>${esc(s.team.short)}</td>${Array.from({ length: maxInn }, (_, i) => `<td>${ctx.lineScore[key][i] === undefined ? "" : ctx.lineScore[key][i]}</td>`).join("")}<td><b>${ctx.score[key]}</b></td><td>${ctx.hits[key]}</td></tr>`;
+          html += `<tr><td style="white-space:nowrap;">${teamLogoHtml(s.team.id, 20)} ${esc(s.team.short)}</td>${Array.from({ length: maxInn }, (_, i) => `<td>${ctx.lineScore[key][i] === undefined ? "" : ctx.lineScore[key][i]}</td>`).join("")}<td><b>${ctx.score[key]}</b></td><td>${ctx.hits[key]}</td></tr>`;
         });
         return html + `</table></div>`;
       }
@@ -10677,7 +10719,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
         el.innerHTML = `
           <div class="live-sb-main">
             <span class="live-inning">${innLabel}</span>
-            <span class="live-score">${esc(ctx.sides.away.team.short)} ${ctx.score.away} : ${ctx.score.home} ${esc(ctx.sides.home.team.short)}</span>
+            <span class="live-score" style="display:inline-flex;align-items:center;gap:5px;">${teamLogoHtml(ctx.sides.away.team.id, 26)}${esc(ctx.sides.away.team.short)} ${ctx.score.away} : ${ctx.score.home} ${esc(ctx.sides.home.team.short)}${teamLogoHtml(ctx.sides.home.team.id, 26)}</span>
             <span class="live-bases"><i class="${ctx.bases[2] ? "on" : ""}"></i><i class="${ctx.bases[1] ? "on" : ""}"></i><i class="${ctx.bases[0] ? "on" : ""}"></i></span>
             <span class="live-count">B<b>${ctx.count.b}</b> S<b>${ctx.count.s}</b></span>
             <span class="live-outs">${[0, 1, 2].map(i => `<i class="odot ${ctx.outs > i ? "on" : ""}"></i>`).join("")}<span>${ctx.outs} 出局</span></span>
@@ -10728,7 +10770,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           : winner.id === "SEAGULLS";
         box.innerHTML = `
           <div class="live-final">🏁 全場結束</div>
-          <div class="live-final-score">${esc(ctx.sides.away.team.name)} ${res.awayRuns} : ${res.homeRuns} ${esc(ctx.sides.home.team.name)}</div>
+          <div class="live-final-score" style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">${teamLogoHtml(ctx.sides.away.team.id, 40)}<span>${esc(ctx.sides.away.team.name)} ${res.awayRuns} : ${res.homeRuns} ${esc(ctx.sides.home.team.name)}</span>${teamLogoHtml(ctx.sides.home.team.id, 40)}</div>
           <div class="live-final-win">${userWonLive ? "🎉 " : ""}${esc(winner.name)} 獲勝${ctx.tiebreak ? "（延長平手・安打數判定）" : ""}</div>
           ${liveLinescoreHtml(ctx)}
           <div class="live-final-note">${ctx.mode === "regular" ? "✅ 本場已正式結算：戰績、球員成績與排名只更新一次。" : ctx.mode === "playoff" ? "✅ 季後賽本場已結算：系列賽勝場已更新（不計入例行賽成績）。" : "✅ 實況結果即為本場正式結果。"}</div>
@@ -11204,6 +11246,7 @@ ${p.reincarnatedFrom? `<span style="color:#f472b6;font-size:10px;">✨${esc(p.re
           renderAll();
           showStartScreen();
           loadTownArtAssets();
+          loadTeamLogos(); // v61：六隊 logo 背景載入
           loadPortraits(); // v37：全體球員 AI 頭像背景載入
           loadCheerPortraits(); // v41：啦啦隊 AI 頭像背景載入
           loadCoachPortraits(); // v45：教練 AI 頭像背景載入
