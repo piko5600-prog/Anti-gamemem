@@ -4660,6 +4660,102 @@
           }
         });
       }
+
+      // ==================== v57：AI 自動補足 60 人＋主動補強 ====================
+      // 每週結算：AI 隊名單不足 60 自動補足（育成升格→自由市場→洋將池→自主培訓新秀），
+      // 守 60/育成5/洋將4 上限；名單滿時若自由市場/洋將有明顯強者，主動釋出最弱二軍補強弱點
+      // （投手/野手結構：投手目標 27、野手 33）。補強行為寫入戰報。
+      function aiSignIntoRoster(team, player, sourceLabel) {
+        if (!team || !player || team.roster.length >= 60) return false;
+        if (player.isForeign && [...team.roster, ...devListOf(team.id)].filter(x => x.isForeign).length >= 4) return false;
+        player.team = team.id;
+        player.squad = team.roster.filter(x => x.squad === "FIRST").length < 28 ? "FIRST" : "FARM";
+        player.contract = { years: 1, signedSeason: state.season, expiresSeason: state.week >= 37 ? state.season + 1 : state.season };
+        delete player.contractExpiredFA;
+        team.roster.push(player);
+        logNews(`🧢 【AI 補強】${team.name}自${sourceLabel}簽下【${player.name}】（${player.isPitcher ? "投手" : player.pos}・OVR ${playerOVR(player)}），正式名單 ${team.roster.length}/60。`);
+        return true;
+      }
+      function aiRosterManagement() {
+        let filled = 0, upgraded = 0;
+        TEAMS_CONFIG.filter(t => !t.isUser).forEach(tc => {
+          const team = state.teams[tc.id];
+          if (!team || !Array.isArray(team.roster)) return;
+          const needPitcher = () => team.roster.filter(x => x.isPitcher).length < 27;
+          const foreignN = () => [...team.roster, ...devListOf(tc.id)].filter(x => x.isForeign).length;
+          // 1) 補足 60 人
+          let guard = 0;
+          while (team.roster.length < 60 && guard++ < 80) {
+            const wantP = needPitcher();
+            // 育成升格（符合需求優先，否則最佳）
+            const dev = devListOf(tc.id).filter(x => !x.isForeign || foreignN() < 4);
+            if (!isDevFrozen() && dev.length) {
+              const cand = [...dev].sort((a, b) => ((b.isPitcher === wantP) - (a.isPitcher === wantP)) || playerOVR(b) - playerOVR(a))[0];
+              if (promoteFromDevelopment(tc.id, cand.id, true).ok) {
+                filled++;
+                logNews(`🧢 【AI 補足名單】${team.name}升格育成【${cand.name}】（OVR ${playerOVR(cand)}），正式名單 ${team.roster.length}/60。`);
+                continue;
+              }
+            }
+            // 自由市場最佳符合需求者（洋將守上限）
+            const faPool = (state.releasedFA || []).filter(x => x && typeof x === "object" && (!x.isForeign || foreignN() < 4));
+            if (faPool.length) {
+              const cand = [...faPool].sort((a, b) => ((b.isPitcher === wantP) - (a.isPitcher === wantP)) || playerOVR(b) - playerOVR(a))[0];
+              state.releasedFA = state.releasedFA.filter(x => x.id !== cand.id);
+              if (aiSignIntoRoster(team, cand, "自由市場")) { filled++; continue; }
+              state.releasedFA.unshift(cand);
+            }
+            // 洋將池（未滿 4 人時）
+            if (foreignN() < 4) {
+              const pool = (state.openForeignIds || []).map(id => (state.foreignPool100 || []).find(x => x.id === id))
+                .filter(x => x && x.team === "FOREIGN_POOL");
+              if (pool.length) {
+                const cand = [...pool].sort((a, b) => ((b.isPitcher === wantP) - (a.isPitcher === wantP)) || playerOVR(b) - playerOVR(a))[0];
+                state.openForeignIds = state.openForeignIds.filter(id => id !== cand.id);
+                if (aiSignIntoRoster(team, cand, "洋將市場")) { filled++; continue; }
+                state.openForeignIds.push(cand.id);
+              }
+            }
+            // 保底：自主培訓新秀（市場無人時仍補滿，能力為二軍水準）
+            const rookie = createPlayer({ team: tc.id, squad: "FARM", isPitcher: wantP, tier: "REGULAR", age: randInt(19, 24) });
+            if (aiSignIntoRoster(team, rookie, "自主培訓")) { filled++; continue; }
+            break;
+          }
+          // 2) 主動補強：名單滿時，市場強者明顯優於最弱二軍（同類型）則換血，每週至多 1 人/隊
+          if (team.roster.length >= 60) {
+            const wantP = needPitcher();
+            const market = [
+              ...(state.releasedFA || []).filter(x => x && typeof x === "object").map(x => ({ p: x, src: "自由市場", fa: true })),
+              ...(foreignN() < 4 ? (state.openForeignIds || []).map(id => (state.foreignPool100 || []).find(x => x.id === id))
+                .filter(x => x && x.team === "FOREIGN_POOL").map(x => ({ p: x, src: "洋將市場", fa: false })) : [])
+            ].filter(m => !m.p.isForeign || foreignN() < 4)
+             .sort((a, b) => ((b.p.isPitcher === wantP) - (a.p.isPitcher === wantP)) || playerOVR(b.p) - playerOVR(a.p));
+            const best = market[0];
+            if (best) {
+              const weak = team.roster.filter(x => x.squad === "FARM" && !x.isStar && !x.isOB && x.isPitcher === best.p.isPitcher)
+                .sort((a, b) => playerOVR(a) - playerOVR(b))[0];
+              if (weak && playerOVR(best.p) >= playerOVR(weak) + 6) {
+                releaseFormalPlayer(tc.id, weak.id);
+                if (best.fa) state.releasedFA = state.releasedFA.filter(x => x.id !== best.p.id);
+                else state.openForeignIds = state.openForeignIds.filter(id => id !== best.p.id);
+                if (aiSignIntoRoster(team, best.p, best.src)) {
+                  upgraded++;
+                  logNews(`🔥 【AI 主動補強】${team.name}釋出【${weak.name}】（OVR ${playerOVR(weak)}），換入【${best.p.name}】（OVR ${playerOVR(best.p)}）補強${best.p.isPitcher ? "投手群" : "打線"}。`);
+                }
+              }
+            }
+          }
+          // 一軍不足 28 時由二軍最佳者補上（維持一軍結構）
+          let firstN = team.roster.filter(x => x.squad === "FIRST").length;
+          if (firstN < 28) {
+            [...team.roster].filter(x => x.squad !== "FIRST" && !x.isOB)
+              .sort((a, b) => playerOVR(b) - playerOVR(a))
+              .slice(0, 28 - firstN).forEach(x => { x.squad = "FIRST"; });
+          }
+        });
+        return { filled, upgraded };
+      }
+
       function renderDevelopmentCard() {
         const me = state.teams.SEAGULLS;
         const dev = devListOf("SEAGULLS");
@@ -5666,6 +5762,7 @@
         }
         // AI 育成升格排在交易結算之後，避免升格占位導致已接受交易超額取消
         aiManageDevelopment();
+        aiRosterManagement(); // v57 AI 自動補足60人＋主動補強
       }
 
       // ==================== v9：球探月結算（每月推進時自動產生上月報告） ====================
